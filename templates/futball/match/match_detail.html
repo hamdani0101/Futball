@@ -539,6 +539,43 @@
     }
   }
 
+  .xg-compare-grid { display:grid; grid-template-columns: 1fr auto 1fr; gap:16px; align-items:end; }
+  .xg-compare-side { display:grid; gap:8px; }
+  .xg-compare-side.away { text-align:right; }
+  .xg-compare-name { font-size:13px; font-weight:800; color:#0f172a; }
+  .xg-compare-value { font-size:34px; font-weight:800; line-height:1; color:#0f172a; }
+  .xg-compare-meta { font-size:12px; color:#64748b; }
+  .xg-compare-mid { text-align:center; color:#64748b; font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; padding-bottom:8px; }
+  .xg-bar-wrap { height:12px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
+  .xg-bar { height:100%; border-radius:999px; }
+  .xg-bar.home { background:linear-gradient(90deg,#1d4ed8,#60a5fa); }
+  .xg-bar.away { background:linear-gradient(90deg,#fb923c,#f97316); margin-left:auto; }
+  .xg-compare-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:16px; }
+  .xg-compare-card { border:1px solid var(--border-color); border-radius:14px; padding:12px; background:#fff; display:grid; gap:6px; }
+  .xg-compare-card .label { font-size:11px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:.05em; }
+  .xg-compare-card .value { font-size:14px; font-weight:700; color:#0f172a; }
+  .shot-map-layout { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:18px; align-items:start; }
+  .shot-map-pitch { background:#1f7a3f; border-radius:16px; padding:8px; border:1px solid rgba(0,0,0,.08); }
+  .shot-map-pitch svg { width:100%; height:auto; display:block; }
+  .shot-map-legend { display:flex; flex-wrap:wrap; gap:10px 14px; margin-top:10px; font-size:12px; color:#475569; }
+  .shot-map-legend .dot { width:10px; height:10px; border-radius:50%; display:inline-block; margin-right:6px; vertical-align:middle; }
+  .shot-list { display:grid; gap:8px; }
+  .shot-list-item { border:1px solid var(--border-color); border-radius:12px; padding:10px 12px; background:#fff; display:grid; gap:4px; }
+  .shot-list-item strong { font-size:13px; color:#0f172a; }
+  .shot-list-item span { font-size:12px; color:#64748b; }
+  .sub-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+  .sub-card { border:1px solid var(--border-color); border-radius:16px; padding:14px; background:#fff; }
+  .sub-card h5 { margin:0 0 10px; color:#0f172a; font-size:15px; }
+  .sub-item { display:grid; grid-template-columns:auto 1fr; gap:8px 10px; padding:10px 0; border-bottom:1px solid #eef2f7; align-items:start; }
+  .sub-item:last-child { border-bottom:none; padding-bottom:0; }
+  .sub-minute { font-size:12px; font-weight:800; color:#1d4ed8; min-width:34px; }
+  .sub-names { display:grid; gap:2px; font-size:13px; color:#0f172a; }
+  .sub-names .out { color:#64748b; font-size:12px; }
+  @media (max-width: 900px) {
+    .xg-compare-grid, .xg-compare-cards, .shot-map-layout, .sub-grid { grid-template-columns:1fr; }
+    .xg-compare-side.away { text-align:left; }
+    .xg-bar.away { margin-left:0; }
+  }
   @media (max-width: 760px) {
     .timeline-item {
       grid-template-columns: 1fr;
@@ -706,6 +743,117 @@
     {% endif %}
   </section>
 
+  <section class="stat-card">
+    <div class="card-head">
+      <div>
+        <h4>xG Comparison</h4>
+        <p>Perbandingan kualitas peluang (xG), gol, dan volume tembakan.</p>
+      </div>
+    </div>
+    <div class="xg-compare-grid">
+      <div class="xg-compare-side home">
+        <div class="xg-compare-name">{{ xg_comparison.home.name }}</div>
+        <div class="xg-compare-value">{{ xg_comparison.home.xg }}</div>
+        <div class="xg-compare-meta">{{ xg_comparison.home.goals }} goals • {{ xg_comparison.home.shots }} shots</div>
+        <div class="xg-bar-wrap"><div class="xg-bar home" id="xg-bar-home" style="width:50%"></div></div>
+      </div>
+      <div class="xg-compare-mid">xG</div>
+      <div class="xg-compare-side away">
+        <div class="xg-compare-name">{{ xg_comparison.away.name }}</div>
+        <div class="xg-compare-value">{{ xg_comparison.away.xg }}</div>
+        <div class="xg-compare-meta">{{ xg_comparison.away.goals }} goals • {{ xg_comparison.away.shots }} shots</div>
+        <div class="xg-bar-wrap"><div class="xg-bar away" id="xg-bar-away" style="width:50%"></div></div>
+      </div>
+    </div>
+    <div class="xg-compare-cards">
+      <div class="xg-compare-card"><span class="label">Goals / xG</span><span class="value">{{ xg_comparison.home.goals }} / {{ xg_comparison.home.xg }} &nbsp;vs&nbsp; {{ xg_comparison.away.goals }} / {{ xg_comparison.away.xg }}</span></div>
+      <div class="xg-compare-card"><span class="label">Shots on Target</span><span class="value">{{ xg_comparison.home.on_target }} - {{ xg_comparison.away.on_target }}</span></div>
+      <div class="xg-compare-card"><span class="label">xG Difference</span><span class="value">{{ xg_comparison.home.name }} {{ xg_comparison.home.xg }} | {{ xg_comparison.away.xg }} {{ xg_comparison.away.name }}</span></div>
+    </div>
+  </section>
+
+  <section class="stat-card">
+    <div class="card-head">
+      <div>
+        <h4>Shot Map</h4>
+        <p>Lokasi tembakan berdasarkan data shot. Warna membedakan tim; ukuran menunjukkan xG.</p>
+      </div>
+    </div>
+    {% if shot_map_data.shots %}
+      <div class="shot-map-layout">
+        <div>
+          <div class="shot-map-pitch">
+            <svg viewBox="0 0 120 80" aria-label="Match shot map">
+              <rect width="120" height="80" fill="#2e7d32"/>
+              <line x1="60" y1="0" x2="60" y2="80" stroke="#e2f2e2" stroke-width="0.6"/>
+              <circle cx="60" cy="40" r="9.15" fill="none" stroke="#e2f2e2" stroke-width="0.6"/>
+              <rect x="0" y="18" width="18" height="44" fill="none" stroke="#e2f2e2" stroke-width="0.6"/>
+              <rect x="102" y="18" width="18" height="44" fill="none" stroke="#e2f2e2" stroke-width="0.6"/>
+              <rect x="0" y="30" width="6" height="20" fill="none" stroke="#e2f2e2" stroke-width="0.6"/>
+              <rect x="114" y="30" width="6" height="20" fill="none" stroke="#e2f2e2" stroke-width="0.6"/>
+              <g id="match-shot-layer"></g>
+            </svg>
+          </div>
+          <div class="shot-map-legend">
+            <span><span class="dot" style="background:#60a5fa"></span>{{ match.home_team.name }}</span>
+            <span><span class="dot" style="background:#fb923c"></span>{{ match.away_team.name }}</span>
+            <span><span class="dot" style="background:#ff5252"></span>Goal</span>
+          </div>
+        </div>
+        <div class="shot-list">
+          {% for s in shot_map_data.shots|slice:":8" %}
+            <div class="shot-list-item">
+              <strong>{{ s.minute }}' {{ s.player }} ({{ s.team }})</strong>
+              <span>xG {{ s.xg|floatformat:2 }} • {{ s.outcome|default:"unknown" }}{% if s.body_part %} • {{ s.body_part }}{% endif %}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% else %}
+      <p class="lineup-empty">No shot data available for this match.</p>
+    {% endif %}
+  </section>
+
+  <section class="stat-card">
+    <div class="card-head">
+      <div>
+        <h4>Substitutions</h4>
+        <p>Pergantian pemain yang tercatat dari lineup/match data.</p>
+      </div>
+    </div>
+    {% if substitution_rows %}
+      <div class="sub-grid">
+        <div class="sub-card">
+          <h5>{{ match.home_team.name }}</h5>
+          {% for sub in substitution_rows %}{% if sub.is_home %}
+              <div class="sub-item">
+                <div class="sub-minute">{{ sub.minute_label }}</div>
+                <div class="sub-names">
+                  <div><strong>IN</strong> {{ sub.player_in }}</div>
+                  <div class="out"><strong>OUT</strong> {{ sub.player_out }}</div>
+                </div>
+              </div>
+          {% endif %}{% endfor %}
+          {% if not home_bench and not home_starters %}<p class="lineup-empty">No substitution data.</p>{% endif %}
+        </div>
+        <div class="sub-card">
+          <h5>{{ match.away_team.name }}</h5>
+          {% for sub in substitution_rows %}{% if not sub.is_home %}
+              <div class="sub-item">
+                <div class="sub-minute">{{ sub.minute_label }}</div>
+                <div class="sub-names">
+                  <div><strong>IN</strong> {{ sub.player_in }}</div>
+                  <div class="out"><strong>OUT</strong> {{ sub.player_out }}</div>
+                </div>
+              </div>
+          {% endif %}{% endfor %}
+        </div>
+      </div>
+    {% else %}
+      <p class="lineup-empty">No substitution data available.</p>
+    {% endif %}
+  </section>
+
   <section class="lineup-grid">
     <article class="lineup-card">
       <h4>{{ match.home_team.name }} Lineup</h4>
@@ -780,4 +928,49 @@
     </article>
   </section>
 </div>
+
+{{ shot_map_data|json_script:"match-shot-data" }}
+{{ xg_comparison|json_script:"match-xg-data" }}
+<script>
+(function() {
+  const shotDataEl = document.getElementById('match-shot-data');
+  const xgDataEl = document.getElementById('match-xg-data');
+  if (xgDataEl) {
+    const xg = JSON.parse(xgDataEl.textContent || '{}');
+    const hx = Number((xg.home || {}).xg || 0);
+    const ax = Number((xg.away || {}).xg || 0);
+    const total = hx + ax;
+    const hp = total > 0 ? (hx / total) * 100 : 50;
+    const ap = total > 0 ? (ax / total) * 100 : 50;
+    const hb = document.getElementById('xg-bar-home');
+    const ab = document.getElementById('xg-bar-away');
+    if (hb) hb.style.width = Math.max(4, hp) + '%';
+    if (ab) ab.style.width = Math.max(4, ap) + '%';
+  }
+  if (!shotDataEl) return;
+  const data = JSON.parse(shotDataEl.textContent || '{}');
+  const shots = Array.isArray(data.shots) ? data.shots : [];
+  const layer = document.getElementById('match-shot-layer');
+  if (!layer) return;
+  const homeId = (data.home_team || {}).id;
+  shots.forEach((s) => {
+    const x = Number(s.x), y = Number(s.y), xg = Number(s.xg || 0);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('cx', x);
+    c.setAttribute('cy', y);
+    c.setAttribute('r', Math.max(1.8, Math.min(7.5, xg * 10)));
+    const isGoal = !!s.is_goal || s.outcome === 'goal';
+    const isHome = s.team_id === homeId;
+    c.setAttribute('fill', isGoal ? '#ff5252' : (isHome ? '#60a5fa' : '#fb923c'));
+    c.setAttribute('opacity', '0.78');
+    c.setAttribute('stroke', 'rgba(255,255,255,0.75)');
+    c.setAttribute('stroke-width', '0.25');
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    t.textContent = (s.minute || 0) + "' " + (s.player || 'Unknown') + ' (' + (s.team || '') + ') - xG ' + xg.toFixed(2) + ' - ' + (s.outcome || 'unknown');
+    c.appendChild(t);
+    layer.appendChild(c);
+  });
+})();
+</script>
 {% endblock %}

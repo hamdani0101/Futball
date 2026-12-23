@@ -89,6 +89,21 @@
                         News
                     </a>
                 </nav>
+
+                <div class="mt-6 rounded-2xl border border-white/10 bg-white/5 p-3">
+                    <p class="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Quick Search</p>
+                    <form id="admin-quick-search" method="get" action="{% url 'admin-player-list' %}" class="space-y-2">
+                        <select id="admin-quick-search-scope" class="w-full h-9 rounded-lg border border-white/10 bg-slate-900/60 px-2 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-400/30">
+                            <option value="players">Players</option>
+                            <option value="teams">Teams</option>
+                            <option value="matches">Matches</option>
+                        </select>
+                        <div class="flex gap-2">
+                            <input type="text" name="q" placeholder="Search..." class="min-w-0 flex-1 h-9 rounded-lg border border-white/10 bg-slate-900/60 px-3 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-400/30">
+                            <button type="submit" class="h-9 px-3 rounded-lg bg-emerald-500/20 text-emerald-200 text-xs font-semibold hover:bg-emerald-500/30 transition">Go</button>
+                        </div>
+                    </form>
+                </div>
             </div>
 
             <div class="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur">
@@ -146,6 +161,19 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <script>
         lucide.createIcons();
+        (function () {
+            var form = document.getElementById('admin-quick-search');
+            var scope = document.getElementById('admin-quick-search-scope');
+            if (!form || !scope) return;
+            var routes = {
+                players: "{% url 'admin-player-list' %}",
+                teams: "{% url 'admin-team-list' %}",
+                matches: "{% url 'admin-match-list' %}"
+            };
+            function sync() { form.action = routes[scope.value] || routes.players; }
+            scope.addEventListener('change', sync);
+            sync();
+        })();
     </script>
     {% block extra_js %}
     {% endblock %}

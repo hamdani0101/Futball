@@ -1,9 +1,11 @@
 """Player-related views for the futball app."""
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, render
 
 from core.models.player import Player
 from core.models.player_match import PlayerMatch
+from core.models.team import Team
 from analytics.services.player_metrics import (
     get_player_match_stats,
     get_player_profile_stats,
@@ -11,15 +13,45 @@ from analytics.services.player_metrics import (
 
 
 def player_list(request):
-    """Render a simple player index page."""
-    players = (
-        Player.objects.select_related("team_now")
-        .order_by("name")
+    """Render the player index page with search and filters."""
+    players = Player.objects.select_related("team_now").order_by("name")
+
+    query = (request.GET.get("q") or "").strip()
+    team_id = (request.GET.get("team") or "").strip()
+    position = (request.GET.get("position") or "").strip()
+
+    if query:
+        players = players.filter(
+            Q(name__icontains=query)
+            | Q(team_now__name__icontains=query)
+            | Q(country__icontains=query)
+        )
+    if team_id:
+        players = players.filter(team_now_id=team_id)
+    if position:
+        players = players.filter(position__iexact=position)
+
+    teams = Team.objects.order_by("name")
+    positions = (
+        Player.objects.exclude(position="")
+        .exclude(position__isnull=True)
+        .values_list("position", flat=True)
+        .distinct()
+        .order_by("position")
     )
+
     return render(
         request,
         "futball/player/player_list.html",
-        {"players": players},
+        {
+            "players": players,
+            "teams": teams,
+            "positions": positions,
+            "selected_query": query,
+            "selected_team": team_id,
+            "selected_position": position,
+            "result_count": players.count(),
+        },
     )
 
 

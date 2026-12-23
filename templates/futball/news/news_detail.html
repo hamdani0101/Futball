@@ -1,4 +1,5 @@
 {% extends "futball/base.html" %}
+{% load static news_tags %}
 
 {% block title %}{{ article.headline }}{% endblock %}
 
@@ -12,17 +13,27 @@
   </a>
 
   <section class="article-hero">
-    <img src="{{ article.thumbnail.url }}" alt="{{ article.headline }}">
+    {% if article.thumbnail %}
+      <img src="{{ article.thumbnail.url }}" alt="{{ article.headline }}">
+    {% else %}
+      <img src="{% static 'futball/img/news_placeholder.png' %}" alt="{{ article.headline }}">
+    {% endif %}
     <div class="article-hero-content">
-      <span class="article-badge">MATCH REPORT</span>
+      {% if article.hot_topic %}
+        <span class="article-badge">HOT TOPIC</span>
+      {% else %}
+        <span class="article-badge">NEWS</span>
+      {% endif %}
       <h1 class="article-title">{{ article.headline }}</h1>
       <p class="article-date">{{ article.created_at|date:"d F Y • H:i" }}</p>
     </div>
   </section>
 
   <section class="article-panel">
-    <p class="article-short">{{ article.shortdesc }}</p>
-    <p>{{ article.content }}</p>
+    {% if article.shortdesc %}
+      <p class="article-short">{{ article.shortdesc }}</p>
+    {% endif %}
+    <div class="article-content">{{ article.content|news_content }}</div>
   </section>
 
   {% if news %}

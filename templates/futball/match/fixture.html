@@ -2,7 +2,57 @@
 
 {% block title %}Fixtures{% endblock %}
 
-{% block extra_css %}{% endblock %}
+{% block extra_css %}
+<style>
+  .fixture-filter {
+    margin: 0 0 18px;
+    background: #fff;
+    border: 1px solid #dfe8f2;
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 10px 24px rgba(12, 35, 64, 0.06);
+  }
+  .fixture-filter-grid {
+    display: grid;
+    grid-template-columns: minmax(180px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr) auto;
+    gap: 12px;
+    align-items: end;
+  }
+  .fixture-filter label {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #5c6b7f;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .fixture-filter input,
+  .fixture-filter select {
+    width: 100%;
+    height: 44px;
+    border: 1px solid #d8e3ef;
+    border-radius: 12px;
+    padding: 0 12px;
+    background: #f8fbfe;
+    color: #10243b;
+    font: inherit;
+    box-sizing: border-box;
+  }
+  .fixture-filter-actions { display: flex; gap: 10px; align-items: center; }
+  .fixture-filter-btn {
+    height: 44px; border: none; border-radius: 12px; padding: 0 16px;
+    font: inherit; font-weight: 700; cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .fixture-filter-btn.primary { background: #10243b; color: #fff; }
+  .fixture-filter-btn.secondary { background: #eef4f9; color: #10243b; }
+  .fixture-filter-meta { margin-top: 10px; color: #5c6b7f; font-size: 0.9rem; }
+  @media (max-width: 980px) {
+    .fixture-filter-grid { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="fixture-page">
@@ -31,11 +81,44 @@
     </article>
   </section>
 
+  <form method="get" class="fixture-filter">
+    <input type="hidden" name="tab" value="{{ active_tab }}">
+    <div class="fixture-filter-grid">
+      <div>
+        <label for="fixture-q">Cari match</label>
+        <input id="fixture-q" type="text" name="q" value="{{ selected_query }}" placeholder="Nama tim, kompetisi, atau stadion...">
+      </div>
+      <div>
+        <label for="fixture-team">Tim</label>
+        <select id="fixture-team" name="team">
+          <option value="">Semua tim</option>
+          {% for team in teams %}
+            <option value="{{ team.id }}" {% if selected_team == team.id|stringformat:"s" %}selected{% endif %}>{{ team.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="fixture-competition">Kompetisi</label>
+        <select id="fixture-competition" name="competition">
+          <option value="">Semua kompetisi</option>
+          {% for comp in competitions %}
+            <option value="{{ comp.id }}" {% if selected_competition == comp.id|stringformat:"s" %}selected{% endif %}>{{ comp.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fixture-filter-actions">
+        <button type="submit" class="fixture-filter-btn primary">Filter</button>
+        <a href="{% url 'fixture-list' %}" class="fixture-filter-btn secondary">Reset</a>
+      </div>
+    </div>
+    <div class="fixture-filter-meta">Menampilkan {{ result_count }} match untuk filter saat ini.</div>
+  </form>
+
   <section class="fixture-tabs" aria-label="Fixture status filters">
     {% for tab in filter_tabs %}
       <a
         class="fixture-tab {% if active_tab == tab.key %}active{% endif %}"
-        href="{% url 'fixture-list' %}?tab={{ tab.key }}"
+        href="{{ tab.url }}"
       >
         {{ tab.label }}
       </a>
@@ -74,7 +157,7 @@
                   <span class="team-name">{{ item.match.away_team.name }}</span>
                   {% if item.match.away_team.logo %}<img src="{{ item.match.away_team.logo.url }}" alt="{{ item.match.away_team.name }}">{% endif %}
                 </div>
-                <a class="fixture-link" href="{% url 'match-detail' item.match.external_id %}">Match Detail</a>
+                <a class="fixture-link" href="{% url 'match-detail' item.match.external_id|default:item.match.pk %}">Match Detail</a>
               </div>
             </article>
           {% endfor %}

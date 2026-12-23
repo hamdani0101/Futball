@@ -2,11 +2,14 @@
 
 from collections import defaultdict
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, render
+
+from core.models.competition import Competition
 from core.models.match import Match
-from core.models.match_team_stat import MatchTeamStats
 from core.models.player_match import PlayerMatch
 from core.models.shots import Shot
+from core.models.team import Team
 
 
 VALID_FIXTURE_TABS = {"all", "live", "postponed", "finished"}
@@ -105,26 +108,28 @@ def _comparison_rows(home_stats, away_stats, home_shots, away_shots, home_lineup
 
 
 def _build_team_shot_summary(team, team_stats, team_shots, lineup_count):
-    shot_count = team_shots.count() or ((team_stats.shots if team_stats else 0) or 0)
-    on_target = team_shots.filter(outcome__in=ON_TARGET_OUTCOMES).count()
+    shots_list = list(team_shots)
+    shot_count = len(shots_list) or ((team_stats.shots if team_stats else 0) or 0)
+    on_target = len([s for s in shots_list if s.outcome in ON_TARGET_OUTCOMES])
     if not on_target:
         on_target = (team_stats.shots_on_target if team_stats else 0) or 0
-    xg_total = round(sum(shot.xg for shot in team_shots), 2) if team_shots else round((team_stats.xg if team_stats else 0) or 0, 2)
-    goals = team_shots.filter(outcome=Shot.Outcome.GOAL).count()
+    xg_total = round(sum(float(s.xg or 0) for s in shots_list), 2) if shots_list else round((team_stats.xg if team_stats else 0) or 0, 2)
+    goals = len([s for s in shots_list if s.outcome == Shot.Outcome.GOAL])
     if not goals:
         goals = (team_stats.goals if team_stats else 0) or 0
-    big_chances = team_shots.filter(is_big_chance=True).count()
-    under_pressure = team_shots.filter(under_pressure=True).count()
-    avg_distance = round(sum(shot.shot_distance for shot in team_shots) / len(team_shots), 1) if team_shots else 0
-    open_play_shots = team_shots.filter(play_pattern=Shot.PlayPattern.OPEN_PLAY).count()
-    set_piece_shots = team_shots.exclude(play_pattern=Shot.PlayPattern.OPEN_PLAY).exclude(play_pattern="").count()
+    big_chances = len([s for s in shots_list if s.is_big_chance])
+    under_pressure = len([s for s in shots_list if s.under_pressure])
+    avg_distance = round(sum(float(s.shot_distance or 0) for s in shots_list) / len(shots_list), 1) if shots_list else 0
+    open_play_shots = len([s for s in shots_list if s.play_pattern == Shot.PlayPattern.OPEN_PLAY])
+    set_piece_shots = len([s for s in shots_list if s.play_pattern and s.play_pattern != Shot.PlayPattern.OPEN_PLAY])
+    team_shots = shots_list
     top_shooters = []
     shooter_map = defaultdict(lambda: {"shots": 0, "goals": 0, "xg": 0.0})
     for shot in team_shots:
         player_name = shot.player.name if shot.player else "Unknown"
         shooter_map[player_name]["shots"] += 1
         shooter_map[player_name]["goals"] += int(shot.outcome == Shot.Outcome.GOAL)
-        shooter_map[player_name]["xg"] += shot.xg
+        shooter_map[player_name]["xg"] += float(shot.xg or 0)
     for player_name, stats in sorted(
         shooter_map.items(),
         key=lambda item: (item[1]["shots"], item[1]["xg"]),
@@ -142,11 +147,11 @@ def _build_team_shot_summary(team, team_stats, team_shots, lineup_count):
         {
             "minute": _format_minute(shot.minute, shot.second),
             "player": shot.player.name if shot.player else "Unknown",
-            "xg": round(shot.xg, 2),
+            "xg": round(float(shot.xg or 0), 2),
             "outcome": shot.get_outcome_display(),
             "is_goal": shot.outcome == Shot.Outcome.GOAL,
         }
-        for shot in team_shots.order_by("-xg", "minute", "second")[:5]
+        for shot in sorted(team_shots, key=lambda s: (-(float(s.xg or 0)), s.minute or 0, s.second or 0))[:5]
     ]
 
     return {
@@ -277,34 +282,41 @@ def fixture_and_results(request):
     The page combines upcoming fixtures, recently finished matches, and any
     additional statuses such as live or postponed. A ``tab`` query parameter is
     normalized against ``VALID_FIXTURE_TABS`` to control which sections are
-    visible without changing the underlying data preparation.
+    visible. Optional search/filter params (q, team, competition) narrow the
+    match list while preserving the selected tab.
     """
     active_tab = request.GET.get("tab", "all").lower()
     if active_tab not in VALID_FIXTURE_TABS:
         active_tab = "all"
 
-    upcoming_matches = (
-        Match.objects.filter(status="scheduled")
-        .select_related("season__competition", "home_team", "away_team")
+    query = (request.GET.get("q") or "").strip()
+    team_id = (request.GET.get("team") or "").strip()
+    competition_id = (request.GET.get("competition") or "").strip()
+
+    match_qs = (
+        Match.objects.select_related("season__competition", "home_team", "away_team")
         .prefetch_related("team_stats")
-        .order_by("match_date")
     )
-    recent_finished = (
-        Match.objects.filter(status="finished")
-        .select_related("season__competition", "home_team", "away_team")
-        .prefetch_related("team_stats")
-        .order_by("-match_date")[:10]
-    )
+
+    if query:
+        match_qs = match_qs.filter(
+            Q(home_team__name__icontains=query)
+            | Q(away_team__name__icontains=query)
+            | Q(season__competition__name__icontains=query)
+            | Q(stadium__name__icontains=query)
+        )
+    if team_id:
+        match_qs = match_qs.filter(Q(home_team_id=team_id) | Q(away_team_id=team_id))
+    if competition_id:
+        match_qs = match_qs.filter(season__competition_id=competition_id)
+
+    upcoming_matches = match_qs.filter(status="scheduled").order_by("match_date")
+    recent_finished = match_qs.filter(status="finished").order_by("-match_date")[:10]
 
     upcoming_items = [_build_match_item(match) for match in upcoming_matches]
     recent_results = [_build_match_item(match) for match in recent_finished]
 
-    other_status_matches = (
-        Match.objects.exclude(status__in=["scheduled", "finished"])
-        .select_related("season__competition", "home_team", "away_team")
-        .prefetch_related("team_stats")
-        .order_by("-match_date")
-    )
+    other_status_matches = match_qs.exclude(status__in=["scheduled", "finished"]).order_by("-match_date")
 
     grouped_statuses = {}
     for match in other_status_matches:
@@ -366,12 +378,20 @@ def fixture_and_results(request):
             }
         visible_sections = [matching_section]
 
+    def _tab_url(tab_key):
+        params = request.GET.copy()
+        params["tab"] = tab_key
+        return f"{request.path}?{params.urlencode()}"
+
     filter_tabs = [
-        {"key": "all", "label": "All"},
-        {"key": "live", "label": "Live"},
-        {"key": "postponed", "label": "Postponed"},
-        {"key": "finished", "label": "Finished"},
+        {"key": "all", "label": "All", "url": _tab_url("all")},
+        {"key": "live", "label": "Live", "url": _tab_url("live")},
+        {"key": "postponed", "label": "Postponed", "url": _tab_url("postponed")},
+        {"key": "finished", "label": "Finished", "url": _tab_url("finished")},
     ]
+
+    teams = Team.objects.order_by("name")
+    competitions = Competition.objects.order_by("name")
 
     return render(
         request,
@@ -384,113 +404,128 @@ def fixture_and_results(request):
             "filter_tabs": filter_tabs,
             "active_tab": active_tab,
             "visible_sections": visible_sections,
+            "teams": teams,
+            "competitions": competitions,
+            "selected_query": query,
+            "selected_team": team_id,
+            "selected_competition": competition_id,
+            "result_count": len(upcoming_items) + len(recent_results) + other_status_count,
         },
     )
 
 
+def _build_substitution_rows(match, lineup_rows):
+    rows = []
+    by_team = defaultdict(list)
+    for appearance in lineup_rows:
+        by_team[appearance.team_id].append(appearance)
+    for appearance in lineup_rows:
+        if appearance.is_starter or not appearance.minute_on:
+            continue
+        player_off = next((row.player.name for row in by_team.get(appearance.team_id, []) if row.player_id != appearance.player_id and row.minute_off == appearance.minute_on), None)
+        rows.append({
+            "minute": appearance.minute_on,
+            "minute_label": _format_minute(appearance.minute_on),
+            "team_id": appearance.team_id,
+            "team_name": appearance.team.name,
+            "is_home": appearance.team_id == match.home_team_id,
+            "player_in": appearance.player.name,
+            "player_out": player_off or "Unknown",
+        })
+    return sorted(rows, key=lambda row: (row["minute"], row["team_name"], row["player_in"]))
+
+
+def _serialize_match_shots(shots):
+    payload = []
+    for shot in shots:
+        x, y = shot.x, shot.y
+        if x is None or y is None:
+            continue
+        try:
+            x, y = float(x), float(y)
+        except (TypeError, ValueError):
+            continue
+        if not (0 <= x <= 120 and 0 <= y <= 80):
+            continue
+        payload.append({
+            "x": round(x, 2), "y": round(y, 2), "xg": round(float(shot.xg or 0.0), 4),
+            "outcome": shot.outcome or "", "is_goal": bool(shot.outcome == Shot.Outcome.GOAL or shot.is_goal),
+            "team_id": shot.team_id, "team": shot.team.name if shot.team_id else "",
+            "player": shot.player.name if shot.player_id else "Unknown", "minute": shot.minute,
+            "body_part": shot.get_body_part_display() if shot.body_part else "",
+            "is_big_chance": bool(shot.is_big_chance),
+        })
+    return payload
+
+
+
 def match_detail(request, match_id):
-    """Render a single match detail page.
+    """Render a single match detail page."""
+    qs = Match.objects.select_related("season__competition", "home_team", "away_team").prefetch_related("team_stats")
+    match = None
+    raw = str(match_id).strip()
+    if raw.lower() in {"none", "null", ""}:
+        from django.http import Http404
+        raise Http404("Match not found")
+    try:
+        ext = int(raw)
+    except (ValueError, TypeError):
+        from django.http import Http404
+        raise Http404("Match not found")
+    match = qs.filter(external_id=ext).first()
+    if match is None:
+        match = get_object_or_404(qs, pk=ext)
 
-    The response includes team summary stats, separated starting and bench
-    lineups, ordered goal events, and a few derived comparison metrics for the
-    two sides.
-
-    Args:
-        request: The active Django ``HttpRequest``.
-        match_id: Public match identifier used in the URL.
-
-    Returns:
-        HttpResponse: The rendered ``futball/match/match_detail.html`` page.
-    """
-    match = get_object_or_404(
-        Match.objects.select_related("season__competition", "home_team", "away_team").prefetch_related("team_stats"),
-        external_id=match_id,
-    )
     home_stats = _team_stat(match, match.home_team)
     away_stats = _team_stat(match, match.away_team)
 
-    lineup_rows = PlayerMatch.objects.filter(match=match).select_related("player", "team")
-    home_starters = (
-        lineup_rows.filter(team=match.home_team, is_starter=True)
-        .order_by("minute_on", "player__name")
-    )
-    away_starters = (
-        lineup_rows.filter(team=match.away_team, is_starter=True)
-        .order_by("minute_on", "player__name")
-    )
-    home_bench = (
-        lineup_rows.filter(team=match.home_team, is_starter=False)
-        .order_by("minute_on", "player__name")
-    )
-    away_bench = (
-        lineup_rows.filter(team=match.away_team, is_starter=False)
-        .order_by("minute_on", "player__name")
-    )
+    lineup_rows = list(PlayerMatch.objects.filter(match=match).select_related("player", "team").order_by("team__name", "-is_starter", "minute_on", "player__name"))
+    home_starters = [row for row in lineup_rows if row.team_id == match.home_team_id and row.is_starter]
+    away_starters = [row for row in lineup_rows if row.team_id == match.away_team_id and row.is_starter]
+    home_bench = [row for row in lineup_rows if row.team_id == match.home_team_id and not row.is_starter]
+    away_bench = [row for row in lineup_rows if row.team_id == match.away_team_id and not row.is_starter]
     home_starter_cards = [_appearance_note(item) for item in home_starters]
     away_starter_cards = [_appearance_note(item) for item in away_starters]
     home_bench_cards = [_appearance_note(item) for item in home_bench]
     away_bench_cards = [_appearance_note(item) for item in away_bench]
 
-    shots = Shot.objects.filter(match=match).select_related("player", "assist_player", "team")
-    home_team_shots = shots.filter(team=match.home_team).order_by("minute", "second", "id")
-    away_team_shots = shots.filter(team=match.away_team).order_by("minute", "second", "id")
-    home_goals = home_team_shots.filter(outcome=Shot.Outcome.GOAL, period__in=[1, 2])
-    away_goals = away_team_shots.filter(outcome=Shot.Outcome.GOAL, period__in=[1, 2])
+    shots = list(Shot.objects.filter(match=match).select_related("player", "assist_player", "team").order_by("period", "minute", "second", "id"))
+    home_team_shots = [shot for shot in shots if shot.team_id == match.home_team_id]
+    away_team_shots = [shot for shot in shots if shot.team_id == match.away_team_id]
+    home_goals = [shot for shot in home_team_shots if shot.outcome == Shot.Outcome.GOAL and shot.period in [1, 2]]
+    away_goals = [shot for shot in away_team_shots if shot.outcome == Shot.Outcome.GOAL and shot.period in [1, 2]]
 
-    home_shots = (home_stats.shots if home_stats else 0) or 0
-    away_shots = (away_stats.shots if away_stats else 0) or 0
-    home_sot = (home_stats.shots_on_target if home_stats else 0) or 0
-    away_sot = (away_stats.shots_on_target if away_stats else 0) or 0
-    home_goal_count = (home_stats.goals if home_stats else 0) or 0
-    away_goal_count = (away_stats.goals if away_stats else 0) or 0
-    home_xg = (home_stats.xg if home_stats else 0) or 0
-    away_xg = (away_stats.xg if away_stats else 0) or 0
+    home_shots = (home_stats.shots if home_stats else 0) or len(home_team_shots)
+    away_shots = (away_stats.shots if away_stats else 0) or len(away_team_shots)
+    home_sot = (home_stats.shots_on_target if home_stats else 0) or len([s for s in home_team_shots if s.outcome in ON_TARGET_OUTCOMES])
+    away_sot = (away_stats.shots_on_target if away_stats else 0) or len([s for s in away_team_shots if s.outcome in ON_TARGET_OUTCOMES])
+    home_goal_count = (home_stats.goals if home_stats else 0) or len([s for s in home_team_shots if s.outcome == Shot.Outcome.GOAL])
+    away_goal_count = (away_stats.goals if away_stats else 0) or len([s for s in away_team_shots if s.outcome == Shot.Outcome.GOAL])
+    home_xg = (home_stats.xg if home_stats else 0) or round(sum(float(s.xg or 0) for s in home_team_shots), 4)
+    away_xg = (away_stats.xg if away_stats else 0) or round(sum(float(s.xg or 0) for s in away_team_shots), 4)
 
     home_lineup_count = len(home_starters) + len(home_bench)
     away_lineup_count = len(away_starters) + len(away_bench)
-    comparison_rows = _comparison_rows(
-        home_stats,
-        away_stats,
-        home_shots,
-        away_shots,
-        home_lineup_count,
-        away_lineup_count,
-    )
+    comparison_rows = _comparison_rows(home_stats, away_stats, home_shots, away_shots, home_lineup_count, away_lineup_count)
     more_stats = [
-        {
-            "label": "Shot Accuracy",
-            "home": f"{_percentage(home_sot, home_shots)}%",
-            "away": f"{_percentage(away_sot, away_shots)}%",
-        },
-        {
-            "label": "Goal Conversion",
-            "home": f"{_percentage(home_goal_count, home_shots)}%",
-            "away": f"{_percentage(away_goal_count, away_shots)}%",
-        },
-        {
-            "label": "xG per Shot",
-            "home": round(home_xg / home_shots, 2) if home_shots else 0,
-            "away": round(away_xg / away_shots, 2) if away_shots else 0,
-        },
-        {
-            "label": "Players Used",
-            "home": home_lineup_count,
-            "away": away_lineup_count,
-        },
+        {"label": "Shot Accuracy", "home": f"{_percentage(home_sot, home_shots)}%", "away": f"{_percentage(away_sot, away_shots)}%"},
+        {"label": "Goal Conversion", "home": f"{_percentage(home_goal_count, home_shots)}%", "away": f"{_percentage(away_goal_count, away_shots)}%"},
+        {"label": "xG per Shot", "home": round(float(home_xg) / home_shots, 2) if home_shots else 0, "away": round(float(away_xg) / away_shots, 2) if away_shots else 0},
+        {"label": "Players Used", "home": home_lineup_count, "away": away_lineup_count},
     ]
     timeline_events = _build_match_timeline(match.home_team, match.away_team, shots, lineup_rows)
-    home_summary = _build_team_shot_summary(
-        match.home_team,
-        home_stats,
-        home_team_shots,
-        home_lineup_count,
-    )
-    away_summary = _build_team_shot_summary(
-        match.away_team,
-        away_stats,
-        away_team_shots,
-        away_lineup_count,
-    )
+    substitution_rows = _build_substitution_rows(match, lineup_rows)
+    home_summary = _build_team_shot_summary(match.home_team, home_stats, list(home_team_shots), home_lineup_count)
+    away_summary = _build_team_shot_summary(match.away_team, away_stats, list(away_team_shots), away_lineup_count)
+    home_xg_val = round(float(home_xg or home_summary["xg"] or 0), 2)
+    away_xg_val = round(float(away_xg or away_summary["xg"] or 0), 2)
+    home_summary["xg"] = home_xg_val
+    away_summary["xg"] = away_xg_val
+    shot_map_data = {"home_team": {"id": match.home_team_id, "name": match.home_team.name}, "away_team": {"id": match.away_team_id, "name": match.away_team.name}, "shots": _serialize_match_shots(shots)}
+    xg_comparison = {
+        "home": {"name": match.home_team.name, "xg": home_xg_val, "goals": int(home_goal_count or 0), "shots": int(home_shots or 0), "on_target": int(home_sot or 0)},
+        "away": {"name": match.away_team.name, "xg": away_xg_val, "goals": int(away_goal_count or 0), "shots": int(away_shots or 0), "on_target": int(away_sot or 0)},
+    }
     headline_metrics = [
         {"label": "Total Shots", "value": home_summary["shots"] + away_summary["shots"]},
         {"label": "Total xG", "value": round(home_summary["xg"] + away_summary["xg"], 2)},
@@ -498,40 +533,23 @@ def match_detail(request, match_id):
         {"label": "Timeline Events", "value": len(timeline_events)},
     ]
     match_info_rows = [
-        {"label": "Match ID", "value": match.external_id},
+        {"label": "Match ID", "value": match.external_id or match.pk},
         {"label": "Status", "value": match.status.replace("_", " ").title()},
         {"label": "Competition", "value": match.season.competition.name},
         {"label": "Season", "value": match.season.name},
         {"label": "Kickoff", "value": match.match_date.strftime("%d %b %Y • %H:%M")},
-        {
-            "label": "Lineups",
-            "value": f"{home_lineup_count + away_lineup_count} players logged",
-        },
+        {"label": "Lineups", "value": f"{home_lineup_count + away_lineup_count} players logged"},
     ]
 
-    return render(
-        request,
-        "futball/match/match_detail.html",
-        {
-            "match": match,
-            "home_stats": home_stats,
-            "away_stats": away_stats,
-            "home_starters": home_starters,
-            "away_starters": away_starters,
-            "home_bench": home_bench,
-            "away_bench": away_bench,
-            "home_starter_cards": home_starter_cards,
-            "away_starter_cards": away_starter_cards,
-            "home_bench_cards": home_bench_cards,
-            "away_bench_cards": away_bench_cards,
-            "home_goals": home_goals,
-            "away_goals": away_goals,
-            "home_summary": home_summary,
-            "away_summary": away_summary,
-            "comparison_rows": comparison_rows,
-            "more_stats": more_stats,
-            "headline_metrics": headline_metrics,
-            "match_info_rows": match_info_rows,
-            "timeline_events": timeline_events,
-        },
-    )
+    return render(request, "futball/match/match_detail.html", {
+        "match": match, "home_stats": home_stats, "away_stats": away_stats,
+        "home_starters": home_starters, "away_starters": away_starters, "home_bench": home_bench, "away_bench": away_bench,
+        "home_starter_cards": home_starter_cards, "away_starter_cards": away_starter_cards, "home_bench_cards": home_bench_cards, "away_bench_cards": away_bench_cards,
+        "home_goals": home_goals, "away_goals": away_goals,
+        "home_summary": home_summary, "away_summary": away_summary,
+        "comparison_rows": comparison_rows, "more_stats": more_stats,
+        "headline_metrics": headline_metrics, "match_info_rows": match_info_rows,
+        "timeline_events": timeline_events, "substitution_rows": substitution_rows,
+        "shot_map_data": shot_map_data, "xg_comparison": xg_comparison,
+    })
+

@@ -6,6 +6,7 @@ from admin.views.auth import RoleAwareLoginView, register_view
 
 urlpatterns = [
     path("api/", include("core.api.urls")),
+    path("ckeditor/", include("ckeditor_uploader.urls")),
     path("login/", RoleAwareLoginView.as_view(), name="login"),
     path("register/", register_view, name="register"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),

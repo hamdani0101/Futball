@@ -52,7 +52,7 @@ from admin.views.shot import (
     shot_list,
     shot_update,
 )
-from admin.views.news import news_list
+from admin.views.news import news_create, news_delete, news_list, news_update
 
 
 from admin.views.live_match import live_match, live_match_select
@@ -116,6 +116,9 @@ urlpatterns = [
     
     #news
     path("news/", news_list, name="admin-news-list"),
+    path("news/add/", news_create, name="admin-news-create"),
+    path("news/<int:pk>/edit/", news_update, name="admin-news-update"),
+    path("news/<int:pk>/delete/", news_delete, name="admin-news-delete"),
     
     
     

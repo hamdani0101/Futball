@@ -3745,3 +3745,188 @@ nav {
     border-radius: 18px;
   }
 }
+
+/* ==========================================================
+   News article rich-text content (CKEditor / sanitized HTML)
+   Appended for admin news CRUD + public detail rendering.
+   Scoped to .article-content to avoid affecting other rules.
+   ========================================================== */
+.article-panel .article-content {
+  font-size: 16px;
+  color: #1e293b;
+  line-height: 1.85;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.article-panel .article-content > *:first-child {
+  margin-top: 0;
+}
+
+.article-panel .article-content > *:last-child {
+  margin-bottom: 0;
+}
+
+.article-panel .article-content p {
+  margin: 0 0 1em;
+  font-size: inherit;
+  color: inherit;
+  line-height: inherit;
+  white-space: normal; /* override legacy .article-panel p pre-line for rich HTML */
+}
+
+.article-panel .article-content h1,
+.article-panel .article-content h2,
+.article-panel .article-content h3,
+.article-panel .article-content h4,
+.article-panel .article-content h5,
+.article-panel .article-content h6 {
+  color: #001224;
+  font-family: "Roboto Slab", "Times New Roman", serif;
+  line-height: 1.3;
+  margin: 1.4em 0 0.6em;
+  font-weight: 700;
+}
+
+.article-panel .article-content h1 { font-size: 2rem; }
+.article-panel .article-content h2 { font-size: 1.6rem; }
+.article-panel .article-content h3 { font-size: 1.3rem; }
+.article-panel .article-content h4 { font-size: 1.1rem; }
+
+.article-panel .article-content ul,
+.article-panel .article-content ol {
+  margin: 0 0 1em 1.5em;
+  padding: 0;
+}
+
+.article-panel .article-content ul { list-style: disc; }
+.article-panel .article-content ol { list-style: decimal; }
+
+.article-panel .article-content li {
+  margin: 0.35em 0;
+  padding-left: 0.25em;
+}
+
+.article-panel .article-content a {
+  color: #0070C0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.article-panel .article-content a:hover {
+  color: #E01020;
+}
+
+.article-panel .article-content blockquote {
+  margin: 1.2em 0;
+  padding: 14px 18px;
+  border-left: 4px solid #0070C0;
+  background: #f3f8fc;
+  color: #334155;
+  border-radius: 0 10px 10px 0;
+}
+
+.article-panel .article-content blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.article-panel .article-content img,
+.article-panel .article-content figure img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  display: block;
+}
+
+.article-panel .article-content figure {
+  margin: 1.25em 0;
+}
+
+.article-panel .article-content figcaption {
+  margin-top: 0.5em;
+  font-size: 0.875rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.article-panel .article-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25em 0;
+  font-size: 0.95em;
+  display: block;
+  overflow-x: auto;
+}
+
+.article-panel .article-content th,
+.article-panel .article-content td {
+  border: 1px solid #d7e3ee;
+  padding: 10px 12px;
+  vertical-align: top;
+  text-align: left;
+}
+
+.article-panel .article-content th {
+  background: #f4f8fb;
+  color: #001224;
+  font-weight: 700;
+}
+
+.article-panel .article-content pre,
+.article-panel .article-content code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.article-panel .article-content code {
+  background: #f1f5f9;
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+.article-panel .article-content pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 16px;
+  border-radius: 12px;
+  overflow-x: auto;
+  margin: 1.2em 0;
+  line-height: 1.6;
+}
+
+.article-panel .article-content pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.article-panel .article-content hr {
+  border: 0;
+  border-top: 1px solid #d7e3ee;
+  margin: 1.5em 0;
+}
+
+.article-panel .article-content iframe,
+.article-panel .article-content video {
+  max-width: 100%;
+  border-radius: 12px;
+}
+
+.article-panel .article-content .media,
+.article-panel .article-content .oembed,
+.article-panel .article-content .embed-responsive {
+  margin: 1.25em 0;
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .article-panel .article-content {
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  .article-panel .article-content h1 { font-size: 1.7rem; }
+  .article-panel .article-content h2 { font-size: 1.4rem; }
+  .article-panel .article-content h3 { font-size: 1.2rem; }
+}
+/* ===== End news article rich-text content ===== */

@@ -196,139 +196,150 @@ class Command(BaseCommand):
         statsbomb_id = file_path.stem
         match = Match.objects.filter(external_id=statsbomb_id).first()
         if not match:
-            self.stdout.write(
-                self.style.WARNING(
-                    f"Skip {file_path.name}: no Match with match_id={statsbomb_id}"
-                )
-            )
+            self.stdout.write(self.style.WARNING(f"Skip {file_path.name}: no Match with match_id={statsbomb_id}"))
             return 0, 0, 0
 
-        with open(file_path, encoding="utf-8") as f:
-            events = json.load(f)
+        try:
+            with open(file_path, encoding="utf-8") as f:
+                events = json.load(f)
+        except Exception as e:
+            self.stdout.write(self.style.WARNING(f"Skip {file_path.name}: invalid JSON ({e})"))
+            return 0, 0, 0
 
         if not isinstance(events, list):
-            self.stdout.write(
-                self.style.WARNING(
-                    f"Skip {file_path.name}: JSON is not a list of events"
-                )
-            )
+            self.stdout.write(self.style.WARNING(f"Skip {file_path.name}: JSON is not a list of events"))
             return 0, 0, 0
-        
-        skipped = 0
-        stats_by_team = defaultdict(lambda: {
-            "xg": 0.0,
-            "shots": 0,
-            "shots_on_target": 0,
-            "penalties": 0
-        })
+
+        if dry_run:
+            shot_count = sum(1 for raw in events if isinstance(raw, dict) and (raw.get("type") or {}).get("name") == "Shot")
+            return shot_count, 0, len(events)
 
         skipped = 0
+        created_shots = 0
+        stats_by_team = defaultdict(lambda: {"xg": 0.0, "shots": 0, "shots_on_target": 0, "penalties": 0})
         prev_event_obj = None
-        
-        event_task = None
+        event_task = progress.add_task(f"[green]Match {statsbomb_id}", total=len(events)) if progress else None
 
-        if progress:
-            event_task = progress.add_task(
-                f"[green]Match {statsbomb_id}",
-                total=len(events),
-            )
+        from django.db import transaction
+        with transaction.atomic():
+            if replace:
+                Shot.objects.filter(match=match).delete()
+                Pass.objects.filter(match=match).delete()
+                # keep Event rows/raw source only when not explicitly replacing event import; events are upserted below
 
-        for raw in events:
-            event_type = (raw.get("type") or {}).get("name")
+            for raw in events:
+                if not isinstance(raw, dict):
+                    skipped += 1
+                    if progress and event_task is not None:
+                        progress.update(event_task, advance=1)
+                    continue
+                event_type = (raw.get("type") or {}).get("name")
+                team = self.resolve_team(match, (raw.get("team") or {}).get("id"))
+                if not team:
+                    skipped += 1
+                    if progress and event_task is not None:
+                        progress.update(event_task, advance=1)
+                    continue
 
-            team_id = (raw.get("team") or {}).get("id")
-            team = self.resolve_team(match, team_id)
-            if not team:
-                skipped += 1
-                continue
+                player = None
+                player_payload = raw.get("player") or {}
+                player_id = player_payload.get("id")
+                if player_id:
+                    player, _ = Player.objects.update_or_create(
+                        external_id=player_id,
+                        defaults={"name": player_payload.get("name", "Unknown") or "Unknown", "team_now": team},
+                    )
+                elif player_payload.get("name"):
+                    player = Player.objects.filter(name=player_payload.get("name"), team_now=team).first()
 
-            # PLAYER
-            player = None
-            player_payload = raw.get("player") or {}
-            if player_payload.get("id"):
-                player, _ = Player.objects.get_or_create(
-                    external_id=player_payload["id"],
+                try:
+                    event_obj = self.create_event(raw, match, team, player)
+                except Exception:
+                    skipped += 1
+                    if progress and event_task is not None:
+                        progress.update(event_task, advance=1)
+                    continue
+
+                try:
+                    if event_type == "Shot":
+                        if self.create_shot(event_obj, raw, prev_event_obj, stats_by_team):
+                            created_shots += 1
+                    elif event_type == "Pass":
+                        self.create_pass(event_obj, raw)
+                except Exception:
+                    skipped += 1
+
+                prev_event_obj = event_obj
+                if progress and event_task is not None:
+                    progress.update(event_task, advance=1)
+
+            # update match team stats from imported shots (idempotent aggregate refresh)
+            for team_id, vals in stats_by_team.items():
+                MatchTeamStats.objects.update_or_create(
+                    match=match,
+                    team_id=team_id,
                     defaults={
-                        "name": player_payload.get("name", "Unknown"),
-                        "team_now": team,
+                        "xg": round(vals["xg"], 4),
+                        "shots": vals["shots"],
+                        "shots_on_target": vals["shots_on_target"],
                     },
                 )
 
-            # 🔥 CREATE EVENT (SELALU)
-            event_obj = self.create_event(raw, match, team, player)
-
-            if event_type == "Shot":
-                self.create_shot(event_obj, raw, prev_event_obj, stats_by_team)
-
-            elif event_type == "Pass":
-                self.create_pass(event_obj, raw)
-
-            prev_event_obj = event_obj
-            
-            if progress and event_task is not None:
-                progress.update(event_task, advance=1)
-            
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"{file_path.name}: {len(stats_by_team)} imported, {skipped} skipped"
-            )
-        )
-        
-        created = Event.objects.filter(match=match).count()
-        return created, skipped, len(events)
+        self.stdout.write(self.style.SUCCESS(f"{file_path.name}: shots={created_shots} imported, {skipped} skipped"))
+        return created_shots, skipped, len(events)
     
     def create_shot(self, event_obj, raw, prev_event_obj, stats_by_team):
         shot_payload = raw.get("shot") or {}
-
         outcome_name = (shot_payload.get("outcome") or {}).get("name", "")
         outcome = SHOT_OUTCOME_MAP.get(outcome_name, Shot.Outcome.OFF_TARGET)
 
         shot_features = features_from_statsbomb_event(raw)
-        xg = self.get_shot_xg(shot_payload, shot_features)
+        xg = round(float(self.get_shot_xg(shot_payload, shot_features) or 0.0), 4)
+
+        x = event_obj.x if event_obj.x is not None else shot_features.x
+        y = event_obj.y if event_obj.y is not None else shot_features.y
+        # skip invalid coordinates (StatsBomb should provide them, but be defensive)
+        if x is None or y is None:
+            return False
+        try:
+            x = float(x); y = float(y)
+        except (TypeError, ValueError):
+            return False
+        if not (0 <= x <= 120 and 0 <= y <= 80):
+            return False
 
         assist_player = None
-        if prev_event_obj and prev_event_obj.type == "pass":
+        if prev_event_obj and getattr(prev_event_obj, "type", None) == Event.Type.PASS:
             assist_player = prev_event_obj.player
 
-        Shot.objects.update_or_create(
-            event=event_obj,
-            match=event_obj.match,
-            team=event_obj.team,
-            player=event_obj.player,
+        defaults = {
+            "match": event_obj.match,
+            "team": event_obj.team,
+            "player": event_obj.player,
+            "minute": event_obj.minute,
+            "second": event_obj.second,
+            "x": x,
+            "y": y,
+            "xg": xg,
+            "outcome": outcome,
+            "is_goal": outcome == Shot.Outcome.GOAL,
+            "assist_player": assist_player,
+            "play_pattern": SHOT_PLAY_PATTERN_MAP.get((raw.get("play_pattern") or {}).get("name"), Shot.PlayPattern.OPEN_PLAY),
+            "is_big_chance": xg >= 0.3,
+            "under_pressure": bool(raw.get("under_pressure", False)),
+            "body_part": SHOT_BODY_PART_MAP.get((shot_payload.get("body_part") or {}).get("name"), Shot.BodyPart.OTHER),
+            "shot_type": SHOT_TYPE_MAP.get((shot_payload.get("type") or {}).get("name"), Shot.ShotType.OPEN_PLAY),
+            "shot_distance": round(calculate_shot_distance(x, y), 2),
+            "shot_angle": round(calculate_shot_angle(x, y), 4),
+            "period": event_obj.period or 1,
+        }
+        Shot.objects.update_or_create(event=event_obj, defaults=defaults)
 
-            minute=event_obj.minute,
-            second=event_obj.second,
-
-            x=event_obj.x,
-            y=event_obj.y,
-            xg=xg,
-
-            outcome=outcome,
-            is_goal=outcome == Shot.Outcome.GOAL,
-
-            assist_player=assist_player,
-
-            play_pattern=SHOT_PLAY_PATTERN_MAP.get(
-                (raw.get("play_pattern") or {}).get("name"),
-                Shot.PlayPattern.OPEN_PLAY,
-            ),
-            is_big_chance=xg >= 0.3,
-            under_pressure=raw.get("under_pressure", False),
-            body_part=SHOT_BODY_PART_MAP.get(
-                (shot_payload.get("body_part") or {}).get("name"),
-                Shot.BodyPart.OTHER,
-            ),
-            shot_type=SHOT_TYPE_MAP.get(
-                (shot_payload.get("type") or {}).get("name"),
-                Shot.ShotType.OPEN_PLAY,
-            ),
-            shot_distance=round(calculate_shot_distance(event_obj.x, event_obj.y), 2),
-            shot_angle=round(calculate_shot_angle(event_obj.x, event_obj.y), 4),
-            period=event_obj.period,
-        )
-
-        stats_by_team[event_obj.team]["xg"] += xg
-        stats_by_team[event_obj.team]["shots"] += 1
+        stats_by_team[event_obj.team_id]["xg"] += xg
+        stats_by_team[event_obj.team_id]["shots"] += 1
+        if outcome in {Shot.Outcome.GOAL, Shot.Outcome.SAVED}:
+            stats_by_team[event_obj.team_id]["shots_on_target"] += 1
+        return True
             
     def create_pass(self, event_obj, raw):
         p = raw.get("pass") or {}
@@ -405,16 +416,13 @@ class Command(BaseCommand):
 
     def resolve_team(self, match, team_id):
         if not team_id:
-            return match.home_team  # fallback aman
-
+            return None
         if match.home_team.external_id == team_id:
             return match.home_team
-
         if match.away_team.external_id == team_id:
             return match.away_team
-
-        # fallback terakhir (optional)
-        return match.home_team
+        self.stdout.write(self.style.WARNING(f"Team mismatch for match {match.external_id}: {team_id}"))
+        return None
 
     def get_player_by_name(self, name):
         return Player.objects.filter(name=name).first()
@@ -435,28 +443,42 @@ class Command(BaseCommand):
 
     def create_event(self, raw, match, team, player):
         location = raw.get("location") or [None, None]
+        x = self.to_float(location[0]) if len(location) > 0 else None
+        y = self.to_float(location[1]) if len(location) > 1 else None
+        if x is not None:
+            x = max(0.0, min(120.0, x))
+        if y is not None:
+            y = max(0.0, min(80.0, y))
 
-        event_obj, created =Event.objects.update_or_create(
-            external_event_id=raw.get("id"),
-            match=match,
-            period=raw.get("period"),
-            minute=int(raw.get("minute") or 0),
-            second=int(raw.get("second") or 0),
-            timestamp_ms=self.generate_timestamp(raw),
-            event_index=raw.get("index"),
-            possession=int(raw.get("possession") or 0),
+        defaults = {
+            "match": match,
+            "team": team,
+            "player": player,
+            "period": int(raw.get("period") or 1),
+            "minute": int(raw.get("minute") or 0),
+            "second": int(raw.get("second") or 0),
+            "timestamp_ms": self.generate_timestamp(raw),
+            "event_index": int(raw.get("index") or 0),
+            "possession": int(raw.get("possession") or 0),
+            "type": self.map_event_type(raw),
+            "x": x,
+            "y": y,
+            "extra_data": raw,  # preserve raw source payload
+        }
 
-            type=self.map_event_type(raw),
-
-            team=team,
-            player=player,
-
-            x=float(location[0]) if location[0] is not None else None,
-            y=float(location[1]) if location[1] is not None else None,
-
-            extra_data=raw,
-        )
-        
+        external_event_id = raw.get("id")
+        if external_event_id:
+            event_obj, _ = Event.objects.update_or_create(
+                external_event_id=str(external_event_id),
+                defaults=defaults,
+            )
+        else:
+            event_obj, _ = Event.objects.update_or_create(
+                match=match,
+                event_index=defaults["event_index"],
+                period=defaults["period"],
+                defaults=defaults,
+            )
         return event_obj
         
     def map_event_type(self, raw):
