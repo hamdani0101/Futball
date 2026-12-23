@@ -142,6 +142,179 @@
       margin: 0;
     }
 
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .nav-search {
+      display: inline-flex;
+      align-items: center;
+      height: 40px;
+      width: clamp(220px, 24vw, 340px);
+      min-width: 0;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 0 12px 0 10px;
+      margin-right: 10px;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+    .nav-search:hover {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .nav-search:focus-within {
+      border-color: rgba(126, 184, 255, 0.85);
+      box-shadow: 0 0 0 3px rgba(126, 184, 255, 0.16);
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .nav-search-scope-wrap {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      margin: 0;
+      flex: 0 0 auto;
+    }
+    .nav-search-scope {
+      width: 88px;
+      height: 100%;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.92);
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      line-height: 1;
+      padding: 0 18px 0 2px;
+      margin: 0;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%23ffffff' fill-opacity='0.85' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 2px center;
+    }
+    .nav-search-scope option {
+      color: #10243b;
+      background: #ffffff;
+    }
+    .nav-search-scope:focus {
+      outline: none;
+    }
+    .nav-search-divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.2);
+      margin: 0 10px;
+      flex: 0 0 auto;
+    }
+    .nav-search-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+    }
+    .nav-search-icon {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 18px;
+      color: rgba(255, 255, 255, 0.72);
+      pointer-events: none;
+      line-height: 1;
+    }
+    .nav-search-input {
+      width: 100%;
+      min-width: 120px;
+      height: 100%;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: #ffffff;
+      font: inherit;
+      font-size: 0.86rem;
+      line-height: 1;
+      padding: 0 0 0 26px;
+      margin: 0;
+      box-shadow: none;
+    }
+    .nav-search-input::placeholder {
+      color: rgba(255, 255, 255, 0.62);
+    }
+    .nav-search-input:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
+    .mobile-nav-search { padding: 12px 16px 4px; }
+    .mobile-nav-search-form {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .mobile-nav-search-row {
+      display: grid;
+      grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+      gap: 10px;
+    }
+    .mobile-nav-search-scope,
+    .mobile-nav-search-input {
+      width: 100%;
+      height: 42px;
+      border: 1px solid #d8e3ef;
+      border-radius: 10px;
+      padding: 0 12px;
+      font: inherit;
+      font-size: 0.9rem;
+      color: #10243b;
+      background-color: #fff;
+      box-sizing: border-box;
+      margin: 0;
+    }
+    .mobile-nav-search-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .mobile-nav-search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 18px;
+      color: #6b7c90;
+      pointer-events: none;
+    }
+    .mobile-nav-search-input {
+      padding-left: 38px;
+    }
+    .mobile-nav-search-submit {
+      height: 42px;
+      border: none;
+      border-radius: 10px;
+      background: #10243b;
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mobile-nav-search-submit:hover {
+      background: #183657;
+    }
+
     @media (max-width: 1180px) {
       .main-nav-links a,
       .desktop-auth-group a,
@@ -226,6 +399,7 @@
           <li class="{% if request.path == '/' %}active{% endif %}"><a href="{% url 'home' %}">Home</a></li>
           <li class="{% if '/fixtures/' in request.path %}active{% endif %}"><a href="{% url 'fixture-list' %}">Fixtures</a></li>
           <li class="{% if '/klasemen/' in request.path %}active{% endif %}"><a href="{% url 'league-table' %}">Klasemen</a></li>
+          <li class="{% if '/teams/' in request.path %}active{% endif %}"><a href="{% url 'team-list' %}">Teams</a></li>
           <li class="{% if '/players/' in request.path %}active{% endif %}"><a href="{% url 'player-list' %}">Players</a></li>
           <li class="{% if '/stats/' in request.path or '/xg' in request.path %}active{% endif %}"><a href="{% url 'stats-dashboard' %}">Stats</a></li>
           <li class="{% if '/news/' in request.path %}active{% endif %}"><a href="{% url 'news_list' %}">News</a></li>
@@ -233,6 +407,21 @@
       </div>
 
       <div class="top-nav-right hide-on-med-and-down">
+        <form class="nav-search" method="get" action="{% url 'player-list' %}" id="nav-search-form" role="search">
+          <label class="nav-search-scope-wrap">
+            <span class="sr-only">Search category</span>
+            <select id="nav-search-scope" class="browser-default nav-search-scope" aria-label="Search category">
+              <option value="players">Players</option>
+              <option value="teams">Teams</option>
+              <option value="matches">Matches</option>
+            </select>
+          </label>
+          <span class="nav-search-divider" aria-hidden="true"></span>
+          <div class="nav-search-input-wrap">
+            <i class="material-icons nav-search-icon" aria-hidden="true">search</i>
+            <input type="text" name="q" class="browser-default nav-search-input" placeholder="Search..." aria-label="Search">
+          </div>
+        </form>
         <ul class="desktop-auth-group">
           {% if user.is_authenticated %}
             <li><span class="auth-chip">{{ user.username }}</span></li>
@@ -257,12 +446,29 @@
     </a>
   </nav>
   <ul class="sidenav" id="mobile-nav">
-    <li class="{% if request.path == '/futball/' %}active{% endif %}"><a href="{% url 'home' %}">Home</a></li>
-    <li class="{% if '/futball/fixtures/' in request.path %}active{% endif %}"><a href="{% url 'fixture-list' %}">Fixtures</a></li>
-    <li><a href="{% url 'league-table' %}">Klasemen</a></li>
-    <li><a href="{% url 'player-list' %}">Players</a></li>
-    <li class="{% if '/futball/stats/' in request.path or '/futball/xg' in request.path %}active{% endif %}"><a href="{% url 'stats-dashboard' %}">Stats</a></li>
-    <li class="{% if '/futball/news/' in request.path %}active{% endif %}"><a href="{% url 'news_list' %}">News</a></li>
+    <li class="mobile-nav-search">
+      <form method="get" action="{% url 'player-list' %}" class="mobile-nav-search-form nav-search-form-mobile">
+        <div class="mobile-nav-search-row">
+          <select class="mobile-nav-search-scope nav-search-scope-mobile browser-default" aria-label="Search category">
+            <option value="players">Players</option>
+            <option value="teams">Teams</option>
+            <option value="matches">Matches</option>
+          </select>
+          <div class="mobile-nav-search-input-wrap">
+            <i class="material-icons mobile-nav-search-icon" aria-hidden="true">search</i>
+            <input type="text" name="q" class="browser-default mobile-nav-search-input" placeholder="Search..." aria-label="Search">
+          </div>
+        </div>
+        <button type="submit" class="mobile-nav-search-submit">Search</button>
+      </form>
+    </li>
+    <li class="{% if request.path == '/' %}active{% endif %}"><a href="{% url 'home' %}">Home</a></li>
+    <li class="{% if '/fixtures/' in request.path %}active{% endif %}"><a href="{% url 'fixture-list' %}">Fixtures</a></li>
+    <li class="{% if '/klasemen/' in request.path %}active{% endif %}"><a href="{% url 'league-table' %}">Klasemen</a></li>
+    <li class="{% if '/teams/' in request.path %}active{% endif %}"><a href="{% url 'team-list' %}">Teams</a></li>
+    <li class="{% if '/players/' in request.path %}active{% endif %}"><a href="{% url 'player-list' %}">Players</a></li>
+    <li class="{% if '/stats/' in request.path or '/xg' in request.path %}active{% endif %}"><a href="{% url 'stats-dashboard' %}">Stats</a></li>
+    <li class="{% if '/news/' in request.path %}active{% endif %}"><a href="{% url 'news_list' %}">News</a></li>
     <li>
       <div class="auth-mobile">
         {% if user.is_authenticated %}
@@ -337,7 +543,28 @@
   {{ season_json_data|json_script:"season-data" }}
   <script>
     M.AutoInit();
-    
+    (function () {
+      var routes = {
+        players: "{% url 'player-list' %}",
+        teams: "{% url 'team-list' %}",
+        matches: "{% url 'fixture-list' %}"
+      };
+      function bind(form, scopeSelector) {
+        if (!form) return;
+        var scope = form.querySelector(scopeSelector);
+        function sync() {
+          var key = scope ? scope.value : 'players';
+          form.action = routes[key] || routes.players;
+        }
+        if (scope) scope.addEventListener('change', sync);
+        sync();
+      }
+      bind(document.getElementById('nav-search-form'), '#nav-search-scope');
+      document.querySelectorAll('.nav-search-form-mobile').forEach(function (f) {
+        bind(f, '.nav-search-scope-mobile');
+      });
+    })();
+
     M.Sidenav.init(document.querySelectorAll('.sidenav'));
 
     (() => {

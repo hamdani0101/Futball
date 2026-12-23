@@ -84,17 +84,17 @@
     <article class="stats-kpi primary">
       <span class="label">Total Shots</span>
       <span class="value">{{ total_shots }}</span>
-      <span class="sub">Filtered events</span>
+      <span class="sub">Goals {{ total_goals }} • On target {{ shots_on_target }}</span>
     </article>
     <article class="stats-kpi blue">
-      <span class="label">Competition</span>
-      <span class="value small">{% if selected_competition %}{{ selected_competition.name }}{% else %}-{% endif %}</span>
-      <span class="sub">Current filter</span>
+      <span class="label">Total xG</span>
+      <span class="value">{{ total_xg }}</span>
+      <span class="sub">{% if total_shots %}{{ total_goals }} goals vs {{ total_xg }} xG{% else %}No shot data{% endif %}</span>
     </article>
     <article class="stats-kpi teal">
       <span class="label">Team Filter</span>
       <span class="value small">{% if selected_team %}{{ selected_team.name }}{% else %}All Teams{% endif %}</span>
-      <span class="sub">Selected squad</span>
+      <span class="sub">{% if selected_competition %}{{ selected_competition.name }}{% else %}Current filter{% endif %}</span>
     </article>
   </section>
 
@@ -115,9 +115,10 @@
     </div>
 
     <div class="xg-legend stats-legend">
-      <span><span class="dot" style="background:#ffeb3b"></span>Low xG</span>
-      <span><span class="dot" style="background:#ff5722"></span>High xG</span>
-      <span><span class="dot" style="background:#ff5252"></span>Goal Shot</span>
+      <span><span class="dot" style="background:#ffd54f"></span>Shot / Miss</span>
+      <span><span class="dot" style="background:#4fc3f7"></span>Saved</span>
+      <span><span class="dot" style="background:#ffb74d"></span>Post</span>
+      <span><span class="dot" style="background:#ff5252"></span>Goal</span>
     </div>
 
     {% if total_shots == 0 %}
@@ -141,98 +142,104 @@
 
 {% block extra_js %}
 <script>
-const shots = JSON.parse('{{ shots_json|default:"[]"|escapejs }}')
+const shots = JSON.parse('{{ shots_json|default:"[]"|escapejs }}');
+const rectLayer = document.getElementById("rect-layer");
+const circleLayer = document.getElementById("circle-layer");
 
-const rectLayer = document.getElementById("rect-layer")
-const circleLayer = document.getElementById("circle-layer")
+function shotColor(shot) {
+  if (shot.is_goal || shot.outcome === "goal") return "#ff5252";
+  if (shot.outcome === "saved") return "#4fc3f7";
+  if (shot.outcome === "post") return "#ffb74d";
+  return "#ffd54f";
+}
+
+function shotLabel(shot) {
+  const parts = [shot.player || "Unknown"];
+  if (shot.team) parts.push(`(${shot.team})`);
+  parts.push(`${shot.minute}'`);
+  if (shot.body_part) parts.push(shot.body_part);
+  parts.push(`xG ${Number(shot.xg || 0).toFixed(2)}`);
+  parts.push(shot.outcome || "unknown");
+  return parts.join(" • ");
+}
 
 function renderRectHeatmap() {
-  rectLayer.innerHTML = ""
+  rectLayer.innerHTML = "";
+  const GRID_X = 4;
+  const GRID_Y = 4;
+  const COLS = 120 / GRID_X;
+  const ROWS = 80 / GRID_Y;
+  const grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => 0));
 
-  const GRID_X = 4
-  const GRID_Y = 4
-  const COLS = 120 / GRID_X
-  const ROWS = 80 / GRID_Y
+  shots.forEach((s) => {
+    const x = Number(s.x), y = Number(s.y), xg = Number(s.xg || 0);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const c = Math.min(COLS - 1, Math.max(0, Math.floor(x / GRID_X)));
+    const r = Math.min(ROWS - 1, Math.max(0, Math.floor(y / GRID_Y)));
+    grid[r][c] += xg;
+  });
 
-  const grid = Array.from({ length: ROWS }, () =>
-    Array.from({ length: COLS }, () => 0)
-  )
-
-  shots.forEach(s => {
-    const { x, y, xg } = s.fields
-    const c = Math.floor(x / GRID_X)
-    const r = Math.floor(y / GRID_Y)
-    if (grid[r] && grid[r][c] !== undefined) {
-      grid[r][c] += xg
-    }
-  })
-
-  const max = Math.max(...grid.flat(), 0.01)
-
+  const max = Math.max(...grid.flat(), 0.01);
   grid.forEach((row, r) => {
     row.forEach((value, c) => {
-      if (value <= 0) return
-
-      const intensity = value / max
-      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect")
-
-      rect.setAttribute("x", c * GRID_X)
-      rect.setAttribute("y", r * GRID_Y)
-      rect.setAttribute("width", GRID_X)
-      rect.setAttribute("height", GRID_Y)
-      rect.setAttribute(
-        "fill",
-        `rgba(255, ${210 - intensity * 150}, 0, ${0.22 + intensity * 0.55})`
-      )
-      rect.setAttribute("stroke", "rgba(0,0,0,0.18)")
-      rect.setAttribute("stroke-width", "0.15")
-
-      rectLayer.appendChild(rect)
-    })
-  })
+      if (value <= 0) return;
+      const intensity = value / max;
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", c * GRID_X);
+      rect.setAttribute("y", r * GRID_Y);
+      rect.setAttribute("width", GRID_X);
+      rect.setAttribute("height", GRID_Y);
+      rect.setAttribute("fill", `rgba(255, ${Math.max(40, 210 - intensity * 150)}, 0, ${0.22 + intensity * 0.55})`);
+      rect.setAttribute("stroke", "rgba(0,0,0,0.18)");
+      rect.setAttribute("stroke-width", "0.15");
+      const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+      title.textContent = `Zone xG: ${value.toFixed(2)}`;
+      rect.appendChild(title);
+      rectLayer.appendChild(rect);
+    });
+  });
 }
 
 function renderCircleMap() {
-  circleLayer.innerHTML = ""
-
-  shots.forEach(s => {
-    const { x, y, xg, outcome } = s.fields
-
-    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle")
-    c.setAttribute("cx", x)
-    c.setAttribute("cy", y)
-    c.setAttribute("r", Math.max(1.8, xg * 9))
-    c.setAttribute("fill", outcome === "goal" ? "#ff5252" : "#ffd54f")
-    c.setAttribute("opacity", 0.75)
-    c.setAttribute("stroke", "rgba(0,0,0,0.25)")
-    c.setAttribute("stroke-width", "0.2")
-
-    circleLayer.appendChild(c)
-  })
+  circleLayer.innerHTML = "";
+  shots.forEach((s) => {
+    const x = Number(s.x), y = Number(s.y), xg = Number(s.xg || 0);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", x);
+    c.setAttribute("cy", y);
+    c.setAttribute("r", Math.max(1.8, Math.min(8, xg * 9)));
+    c.setAttribute("fill", shotColor(s));
+    c.setAttribute("opacity", 0.78);
+    c.setAttribute("stroke", "rgba(0,0,0,0.28)");
+    c.setAttribute("stroke-width", "0.2");
+    const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    title.textContent = shotLabel(s);
+    c.appendChild(title);
+    circleLayer.appendChild(c);
+  });
 }
 
-const toggle = document.getElementById("toggleMode")
-const title = document.getElementById("mapTitle")
-const note = document.getElementById("mapNote")
-
+const toggle = document.getElementById("toggleMode");
+const title = document.getElementById("mapTitle");
+const note = document.getElementById("mapNote");
 function updateMode() {
   if (toggle.checked) {
-    rectLayer.style.display = "block"
-    circleLayer.style.display = "none"
-    title.textContent = "xG Rect Heatmap"
-    note.textContent = "Akumulasi xG per area"
+    rectLayer.style.display = "block";
+    circleLayer.style.display = "none";
+    title.textContent = "xG Rect Heatmap";
+    note.textContent = "Akumulasi xG per area (hover untuk nilai zona)";
   } else {
-    rectLayer.style.display = "none"
-    circleLayer.style.display = "block"
-    title.textContent = "xG Shot Map"
-    note.textContent = "Ukuran titik mewakili nilai xG"
+    rectLayer.style.display = "none";
+    circleLayer.style.display = "block";
+    title.textContent = "xG Shot Map";
+    note.textContent = "Ukuran titik = xG, warna = outcome (hover untuk detail)";
   }
 }
 
-renderRectHeatmap()
-renderCircleMap()
-updateMode()
-
-toggle.addEventListener("change", updateMode)
+renderRectHeatmap();
+renderCircleMap();
+updateMode();
+toggle.addEventListener("change", updateMode);
 </script>
 {% endblock %}

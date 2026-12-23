@@ -1,9 +1,10 @@
 from django.core.paginator import Paginator
 from django.contrib import messages
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from admin.views.auth import admin_required
 
-from core.models import Match
+from core.models import Match, Team
 
 from admin.forms import MatchForm
 
@@ -11,12 +12,39 @@ from admin.forms import MatchForm
 def match_list(request):
     page = request.GET.get("page", 1)
     per_page = 20
-    matches = Match.objects.select_related("home_team", "away_team").order_by("-match_date")
+    matches = Match.objects.select_related("home_team", "away_team", "season__competition").order_by("-match_date")
+
+    query = (request.GET.get("q") or "").strip()
+    team_id = (request.GET.get("team") or "").strip()
+    status = (request.GET.get("status") or "").strip()
+
+    if query:
+        matches = matches.filter(
+            Q(home_team__name__icontains=query)
+            | Q(away_team__name__icontains=query)
+            | Q(season__competition__name__icontains=query)
+            | Q(stadium__name__icontains=query)
+        )
+    if team_id:
+        matches = matches.filter(Q(home_team_id=team_id) | Q(away_team_id=team_id))
+    if status:
+        matches = matches.filter(status=status)
+
     paginator = Paginator(matches, per_page)
     page_obj = paginator.get_page(page)
-    
+
+    params = request.GET.copy()
+    params.pop("page", None)
+    querystring = params.urlencode()
+
     context = {
         "matches": page_obj,
+        "teams": Team.objects.order_by("name"),
+        "statuses": Match.Status.choices,
+        "selected_query": query,
+        "selected_team": team_id,
+        "selected_status": status,
+        "querystring": querystring,
     }
     return render(request, "admin/match_list.html", context)
 

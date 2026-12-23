@@ -1,6 +1,11 @@
 from django import forms
+from django.utils.text import slugify
+
+from ckeditor.widgets import CKEditorWidget
+from ckeditor_uploader.widgets import CKEditorUploadingWidget
 
 from core.models import Competition, Match, MatchTeamStats, Player, Season, Shot, Stadium, Team
+from core.models.news import News
 
 
 class MaterializeFormMixin:
@@ -14,6 +19,9 @@ class MaterializeFormMixin:
                 widget.attrs["class"] = f"{existing} admin-select browser-default".strip()
             elif isinstance(widget, forms.FileInput):
                 widget.attrs["class"] = f"{existing} admin-file-input".strip()
+            elif isinstance(widget, CKEditorWidget):
+                # CKEditor manages its own DOM/classes; injecting admin-input/placeholder breaks it.
+                continue
             else:
                 widget.attrs["class"] = f"{existing} admin-input".strip()
                 widget.attrs.setdefault("placeholder", field.label)
@@ -183,3 +191,52 @@ class SeasonForm(MaterializeFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["competition"].queryset = Competition.objects.order_by("name")
+
+
+class NewsForm(MaterializeFormMixin, forms.ModelForm):
+    class Meta:
+        model = News
+        fields = ["headline", "slug", "shortdesc", "content", "hot_topic", "thumbnail"]
+        widgets = {
+            "content": CKEditorUploadingWidget(config_name="news"),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["slug"].required = False
+        self.fields["slug"].help_text = "Optional. Leave blank to auto-generate from the headline."
+        self.fields["shortdesc"].help_text = "A short summary shown in cards and listings."
+        self.fields["headline"].help_text = "Main article headline."
+        self.fields["thumbnail"].help_text = "Upload a cover image for this article."
+
+    def _unique_slug(self, base_slug):
+        slug = (base_slug or "")[:155].strip("-")
+        if not slug:
+            slug = "news"
+        qs = News.objects.all()
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        original = slug
+        counter = 2
+        while qs.filter(slug=slug).exists():
+            suffix = f"-{counter}"
+            slug = f"{original[: max(1, 155 - len(suffix))].rstrip('-')}{suffix}"
+            counter += 1
+        return slug
+
+    def clean(self):
+        cleaned_data = super().clean()
+        slug = (cleaned_data.get("slug") or "").strip()
+        headline = (cleaned_data.get("headline") or "").strip()
+
+        if not slug and headline:
+            base = slugify(headline)[:155].strip("-") or "news"
+            slug = self._unique_slug(base)
+        elif slug:
+            # Normalize explicit slug; uniqueness is enforced by ModelForm's unique validation.
+            slug = slugify(slug)[:155].strip("-")
+
+        cleaned_data["slug"] = slug or None
+        # Keep instance in sync so ModelForm unique validation sees the normalized/generated value.
+        self.instance.slug = cleaned_data["slug"]
+        return cleaned_data

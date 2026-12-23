@@ -1,5 +1,6 @@
 from django.core.paginator import Paginator
 from django.contrib import messages
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from admin.views.auth import admin_required
 
@@ -12,12 +13,33 @@ from admin.forms import TeamForm
 def team_list(request):
     page = request.GET.get("page", 1)
     per_page = 20
-    teams = Team.objects.order_by("-created_at")
+    teams = Team.objects.order_by("name")
+
+    query = (request.GET.get("q") or "").strip()
+    country = (request.GET.get("country") or "").strip()
+
+    if query:
+        teams = teams.filter(
+            Q(name__icontains=query)
+            | Q(country__icontains=query)
+            | Q(home_stadium__name__icontains=query)
+        )
+    if country:
+        teams = teams.filter(country__iexact=country)
+
     paginator = Paginator(teams, per_page)
     page_obj = paginator.get_page(page)
-    
+
+    params = request.GET.copy()
+    params.pop("page", None)
+    querystring = params.urlencode()
+
     context = {
         "teams": page_obj,
+        "countries": Team.objects.exclude(country="").exclude(country__isnull=True).values_list("country", flat=True).distinct().order_by("country"),
+        "selected_query": query,
+        "selected_country": country,
+        "querystring": querystring,
     }
     return render(request, "admin/team_list.html", context)
 

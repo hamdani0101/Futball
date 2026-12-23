@@ -1,0 +1,84 @@
+{% extends "admin/base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+
+<div class="max-w-2xl">
+    <!-- HEADER -->
+    <div class="mb-6">
+        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">News</p>
+        <h1 class="text-2xl font-semibold text-gray-900 mt-1">{{ title }}</h1>
+        <p class="text-sm text-gray-500 mt-1">This action permanently removes the article record.</p>
+    </div>
+
+    <!-- CONFIRM CARD -->
+    <div class="bg-white border border-rose-100 rounded-2xl shadow-md overflow-hidden">
+        <div class="p-6 sm:p-8">
+            <div class="flex items-start gap-4">
+                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-100">
+                    <i data-lucide="trash-2" class="w-6 h-6"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-semibold text-gray-900">Delete news article?</h2>
+                    <p class="text-sm text-gray-600 mt-2">
+                        You are about to delete
+                        <span class="font-semibold text-gray-900">“{{ object.headline|default:object }}”</span>.
+                        This cannot be undone.
+                    </p>
+                </div>
+            </div>
+
+            <!-- ARTICLE SUMMARY -->
+            <div class="mt-6 rounded-xl border border-gray-100 bg-gray-50 p-4">
+                <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-gray-400">Headline</dt>
+                        <dd class="mt-1 font-medium text-gray-900 break-words">{{ object.headline|default:"-" }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-gray-400">Slug</dt>
+                        <dd class="mt-1 font-mono text-xs text-gray-700 break-all">/{{ object.slug|default:"-" }}/</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-gray-400">Created</dt>
+                        <dd class="mt-1 text-gray-700">{{ object.created_at|date:"M d, Y H:i"|default:"-" }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-gray-400">Hot topic</dt>
+                        <dd class="mt-1">
+                            {% if object.hot_topic %}
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 text-xs font-semibold">Hot</span>
+                            {% else %}
+                                <span class="text-gray-500">No</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                </dl>
+            </div>
+
+            <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <div class="flex gap-2">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 mt-0.5 shrink-0"></i>
+                    <p><span class="font-semibold">Warning:</span> The article will be removed from the admin and public news pages. Linked media files are not automatically deleted by this action.</p>
+                </div>
+            </div>
+
+            <!-- ACTIONS -->
+            <form method="post" class="mt-6 flex flex-wrap items-center gap-3">
+                {% csrf_token %}
+                <button type="submit"
+                    class="inline-flex items-center gap-2 px-5 py-2.5 bg-rose-600 text-white text-sm font-semibold rounded-lg hover:bg-rose-700 shadow-sm transition">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    Delete Article
+                </button>
+                <a href="{% url cancel_url %}"
+                   class="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition">
+                    Cancel
+                </a>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

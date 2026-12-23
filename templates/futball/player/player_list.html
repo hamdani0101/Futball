@@ -78,6 +78,96 @@
   .player-card .btn {
     border-radius: 999px;
   }
+
+  .filter-bar {
+    margin-top: 22px;
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 18px;
+    box-shadow: 0 12px 30px rgba(12, 35, 64, 0.08);
+  }
+
+  .filter-grid {
+    display: grid;
+    grid-template-columns: minmax(180px, 2fr) minmax(140px, 1fr) minmax(140px, 1fr) auto;
+    gap: 12px;
+    align-items: end;
+  }
+
+  .filter-field label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #5c6b7f;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .filter-field input,
+  .filter-field select {
+    width: 100%;
+    height: 44px;
+    border: 1px solid #d8e3ef;
+    border-radius: 12px;
+    padding: 0 12px;
+    background: #f8fbfe;
+    color: #10243b;
+    font: inherit;
+    box-sizing: border-box;
+  }
+
+  .filter-field input:focus,
+  .filter-field select:focus {
+    outline: none;
+    border-color: #1d496f;
+    box-shadow: 0 0 0 3px rgba(29, 73, 111, 0.08);
+  }
+
+  .filter-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .filter-btn {
+    height: 44px;
+    border: none;
+    border-radius: 12px;
+    padding: 0 18px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+  }
+
+  .filter-btn-primary {
+    background: #10243b;
+    color: #fff;
+  }
+
+  .filter-btn-secondary {
+    background: #eef4f9;
+    color: #10243b;
+  }
+
+  .filter-meta {
+    margin-top: 12px;
+    color: #5c6b7f;
+    font-size: 0.92rem;
+  }
+
+  @media (max-width: 900px) {
+    .filter-grid {
+      grid-template-columns: 1fr;
+    }
+    .filter-actions {
+      justify-content: flex-start;
+    }
+  }
 </style>
 {% endblock %}
 
@@ -85,6 +175,38 @@
 <section>
   <h1>Player Directory</h1>
   <p>Pilih pemain untuk melihat profil, biodata, dan statistik performanya.</p>
+
+  <form method="get" class="filter-bar">
+    <div class="filter-grid">
+      <div class="filter-field">
+        <label for="player-q">Cari pemain</label>
+        <input id="player-q" type="text" name="q" value="{{ selected_query }}" placeholder="Nama, tim, atau negara...">
+      </div>
+      <div class="filter-field">
+        <label for="player-team">Tim</label>
+        <select id="player-team" name="team">
+          <option value="">Semua tim</option>
+          {% for team in teams %}
+            <option value="{{ team.id }}" {% if selected_team == team.id|stringformat:"s" %}selected{% endif %}>{{ team.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="player-position">Posisi</label>
+        <select id="player-position" name="position">
+          <option value="">Semua posisi</option>
+          {% for pos in positions %}
+            <option value="{{ pos }}" {% if selected_position|lower == pos|lower %}selected{% endif %}>{{ pos }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-actions">
+        <button type="submit" class="filter-btn filter-btn-primary">Filter</button>
+        <a href="{% url 'player-list' %}" class="filter-btn filter-btn-secondary">Reset</a>
+      </div>
+    </div>
+    <div class="filter-meta">Menampilkan {{ result_count }} pemain.</div>
+  </form>
 
   <div class="player-grid">
     {% for player in players %}
@@ -123,7 +245,7 @@
         </div>
       </article>
     {% empty %}
-      <p>Belum ada data pemain.</p>
+      <p>Tidak ada pemain yang cocok dengan filter.</p>
     {% endfor %}
   </div>
 </section>

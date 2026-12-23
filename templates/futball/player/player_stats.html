@@ -150,7 +150,7 @@
           <tr>
             <td>{{ item.match.match_date|date:"d M Y" }}</td>
             <td>
-              <a href="{% url 'match-detail' item.match.external_id %}">
+              <a href="{% url 'match-detail' item.match.external_id|default:item.match.pk %}">
                 {{ item.match.home_team.name }} vs {{ item.match.away_team.name }}
               </a>
             </td>

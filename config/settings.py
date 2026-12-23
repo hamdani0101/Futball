@@ -46,6 +46,8 @@ INSTALLED_APPS = [
     'core',
     'admin',
     'rest_framework',
+    'ckeditor',
+    'ckeditor_uploader',
 ]
 
 MIDDLEWARE = [
@@ -163,6 +165,49 @@ LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
 
 STATSBOMB_DATA_DIR = BASE_DIR / "data" / "statsbomb"
+
+# CKEditor (admin news rich-text editor)
+CKEDITOR_UPLOAD_PATH = "news/content/"
+CKEDITOR_IMAGE_BACKEND = "pillow"
+CKEDITOR_THUMBNAIL_SIZE = (800, 600)
+CKEDITOR_CONFIGS = {
+    "news": {
+        "skin": "moono-lisa",
+        "toolbar": "Custom",
+        "toolbar_Custom": [
+            {"name": "styles", "items": ["Format"]},
+            {"name": "basicstyles", "items": ["Bold", "Italic", "Underline", "Strike", "RemoveFormat"]},
+            {"name": "colors", "items": ["TextColor", "BGColor"]},
+            {"name": "paragraph", "items": ["NumberedList", "BulletedList", "Blockquote"]},
+            {"name": "links", "items": ["Link", "Unlink"]},
+            {"name": "insert", "items": ["Image", "Table", "HorizontalRule"]},
+            {"name": "document", "items": ["Source"]},
+            {"name": "clipboard", "items": ["Undo", "Redo"]},
+        ],
+        "height": 420,
+        "width": "100%",
+        "extraPlugins": ",".join([
+            "uploadimage",
+            "autolink",
+            "autoembed",
+            "embedsemantic",
+            "autogrow",
+            "widget",
+            "lineutils",
+            "clipboard",
+            "dialog",
+            "dialogui",
+            "elementspath",
+        ]),
+        "removePlugins": "exportpdf",
+        "allowedContent": True,
+        "format_tags": "p;h2;h3;h4;pre",
+        "autoGrow_minHeight": 300,
+        "autoGrow_maxHeight": 800,
+        "tabSpaces": 4,
+    }
+}
+
 
 # Realtime distribution. MySQL is the source of truth; Kafka publish is
 # best-effort and skipped entirely when disabled (e.g. tests, local dev

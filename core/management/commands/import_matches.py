@@ -70,8 +70,16 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def import_file(self, path):
-        with open(path) as f:
-            matches = json.load(f)
+        try:
+            with open(path, encoding="utf-8") as f:
+                matches = json.load(f)
+        except Exception as e:
+            self.console.log(f"[red]Invalid matches JSON[/red] {path}: {e}")
+            return 0, 0, 0
+
+        if not isinstance(matches, list):
+            self.console.log(f"[red]Invalid matches format[/red] {path}: expected list")
+            return 0, 0, 0
 
         team_cache = {}
         stadium_cache = {}
@@ -157,10 +165,9 @@ class Command(BaseCommand):
 
                 raw_map[external_id] = m
             except Exception as e:
-                # self.console.log(
-                #     f"[red]Error[/red] match_id={external_id} → {e}"
-                # )
-                pass
+                self.console.log(f"[red]Error[/red] match_id={m.get('match_id')} -> {e}")
+                skipped += 1
+                continue
             
         Match.objects.bulk_create(to_create, ignore_conflicts=True)
 

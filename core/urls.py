@@ -8,6 +8,7 @@ from core.views.standings import league_table_view
 from core.views.news import news_list, news_detail
 from core.views.match import fixture_and_results, match_detail
 from core.views.players import player_list, player_profile, player_stats
+from core.views.teams import team_list
 
 urlpatterns = [
     path("", home_view, name="home"),
@@ -16,6 +17,7 @@ urlpatterns = [
     path("xg-pitch/", xg_pitch_map_view, name="xg-pitch-map"),
     path("fixtures/", fixture_and_results, name="fixture-list"),
     path("fixtures/<path:match_id>/", match_detail, name="match-detail"),
+    path("teams/", team_list, name="team-list"),
     path("players/", player_list, name="player-list"),
     path("players/<int:player_id>/", player_profile, name="player-profile"),
     path("players/<int:player_id>/stats/", player_stats, name="player-stats"),

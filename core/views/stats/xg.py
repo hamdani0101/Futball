@@ -2,7 +2,6 @@
 
 import json
 
-from django.core import serializers
 from django.db.models import Count
 from django.shortcuts import render
 
@@ -25,18 +24,25 @@ def xg_map_view(request):
         matches = stats.get("matches", 0) or 0
         if matches <= 0:
             continue
+        xgf = float(stats.get("xgf", 0.0) or 0.0)
+        xga = float(stats.get("xga", 0.0) or 0.0)
+        gf = int(stats.get("gf", 0) or 0)
+        ga = int(stats.get("ga", 0) or 0)
         team_rows.append(
             {
                 "team": stats["team_name"],
-                "logo": stats["logo"],
+                "logo": stats.get("logo"),
                 "matches": matches,
-                "xgf_per_match": round(stats["xgf"] / matches, 2),
-                "xga_per_match": round(stats["xga"] / matches, 2),
+                "xgf": round(xgf, 2),
+                "xga": round(xga, 2),
+                "xgf_per_match": round(xgf / matches, 2),
+                "xga_per_match": round(xga / matches, 2),
+                "goals_for": gf,
+                "goals_against": ga,
+                "xg_diff": round((xgf - xga) / matches, 2),
+                "goals_minus_xg": round((gf - xgf) / matches, 2),
             }
         )
-
-    for row in team_rows:
-        row["xg_diff"] = round(row["xgf_per_match"] - row["xga_per_match"], 2)
 
     teams = [row["team"] for row in team_rows]
     xgf = [row["xgf_per_match"] for row in team_rows]
@@ -45,7 +51,7 @@ def xg_map_view(request):
     avg_xga = round(sum(xga) / len(xga), 2) if xga else 0
     top_attack = max(team_rows, key=lambda r: r["xgf_per_match"], default=None)
     best_defence = min(team_rows, key=lambda r: r["xga_per_match"], default=None)
-    sorted_rows = sorted(team_rows, key=lambda r: r["xg_diff"], reverse=True)
+    sorted_rows = sorted(team_rows, key=lambda r: (r["xg_diff"], r["xgf_per_match"]), reverse=True)
 
     return render(
         request,
@@ -87,7 +93,7 @@ def xg_pitch_map_view(request):
 
     matches = season.match_set.all() if season else Match.objects.none()
 
-    shots = Shot.objects.filter(match__in=matches)
+    shots_qs = Shot.objects.filter(match__in=matches).select_related("team", "player", "match")
 
     teams_for_season = (
         Team.objects.filter(shots__match__in=matches)
@@ -107,14 +113,40 @@ def xg_pitch_map_view(request):
 
     selected_team = None
     if team_id:
-        shots = shots.filter(team_id=team_id)
+        shots_qs = shots_qs.filter(team_id=team_id)
         selected_team = teams_for_season.filter(id=team_id).first()
 
-    shots_json = serializers.serialize(
-        "json",
-        shots,
-        fields=("x", "y", "xg", "outcome"),
-    )
+    shot_rows = []
+    total_xg = 0.0
+    goals = 0
+    on_target = 0
+    for shot in shots_qs.order_by("match_id", "minute", "second", "id"):
+        x = float(shot.x) if shot.x is not None else None
+        y = float(shot.y) if shot.y is not None else None
+        if x is None or y is None or not (0 <= x <= 120 and 0 <= y <= 80):
+            continue
+        xg = round(float(shot.xg or 0.0), 4)
+        outcome = shot.outcome or ""
+        is_goal = outcome == "goal" or bool(shot.is_goal)
+        total_xg += xg
+        goals += 1 if is_goal else 0
+        on_target += 1 if outcome in {"goal", "saved"} else 0
+        shot_rows.append(
+            {
+                "x": round(x, 2),
+                "y": round(y, 2),
+                "xg": xg,
+                "outcome": outcome,
+                "is_goal": is_goal,
+                "team": shot.team.name if shot.team_id else "",
+                "player": shot.player.name if shot.player_id else "Unknown",
+                "minute": shot.minute,
+                "second": shot.second,
+                "body_part": shot.get_body_part_display() if shot.body_part else "",
+                "shot_type": shot.get_shot_type_display() if shot.shot_type else "",
+                "is_big_chance": bool(shot.is_big_chance),
+            }
+        )
 
     return render(
         request,
@@ -127,8 +159,11 @@ def xg_pitch_map_view(request):
             "teams_by_season": json.dumps(teams_by_season),
             "selected_competition": selected_competition,
             "selected_season": season,
-            "shots_json": shots_json,
+            "shots_json": json.dumps(shot_rows),
             "selected_team": selected_team,
-            "total_shots": shots.count(),
+            "total_shots": len(shot_rows),
+            "total_xg": round(total_xg, 2),
+            "total_goals": goals,
+            "shots_on_target": on_target,
         },
     )

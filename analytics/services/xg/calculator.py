@@ -1,4 +1,10 @@
-"""Expected-goals calculation from shot location and context."""
+"""Expected-goals calculation from shot location and context.
+
+Formula/model notes:
+- The xG model itself is unchanged (logistic model over distance/angle/context).
+- This module adds input validation/clamping and safer handling for missing
+  or out-of-range coordinates so calculations remain consistent.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +20,21 @@ STATSBOMB_PITCH_WIDTH = 80.0
 GOAL_CENTER_Y = STATSBOMB_PITCH_WIDTH / 2
 GOAL_WIDTH = 8.0
 PENALTY_XG = 0.76
+BIG_CHANCE_XG_THRESHOLD = 0.30
+
+
+def _clamp(value: float, minimum: float, maximum: float) -> float:
+    return max(minimum, min(maximum, value))
+
+
+def _safe_coordinate(value, default: float, *, minimum: float, maximum: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = default
+    if not math.isfinite(number):
+        number = default
+    return _clamp(number, minimum, maximum)
 
 
 @dataclass(frozen=True)
@@ -39,11 +60,19 @@ class XGCalculator:
 
     def _coerce_features(self, shot) -> ShotFeatures:
         if isinstance(shot, ShotFeatures):
-            return shot
+            return ShotFeatures(
+                x=_safe_coordinate(shot.x, 0.0, minimum=0.0, maximum=STATSBOMB_PITCH_LENGTH),
+                y=_safe_coordinate(shot.y, GOAL_CENTER_Y, minimum=0.0, maximum=STATSBOMB_PITCH_WIDTH),
+                body_part=shot.body_part or "",
+                shot_type=shot.shot_type or "",
+                play_pattern=shot.play_pattern or "",
+                assist_type=shot.assist_type or "",
+                under_pressure=bool(shot.under_pressure),
+            )
 
         return ShotFeatures(
-            x=float(getattr(shot, "x")),
-            y=float(getattr(shot, "y")),
+            x=_safe_coordinate(getattr(shot, "x", 0.0), 0.0, minimum=0.0, maximum=STATSBOMB_PITCH_LENGTH),
+            y=_safe_coordinate(getattr(shot, "y", GOAL_CENTER_Y), GOAL_CENTER_Y, minimum=0.0, maximum=STATSBOMB_PITCH_WIDTH),
             body_part=getattr(shot, "body_part", "") or "",
             shot_type=getattr(shot, "shot_type", "") or "",
             play_pattern=getattr(shot, "play_pattern", "") or "",
@@ -93,13 +122,17 @@ class XGCalculator:
 
 def calculate_shot_distance(x: float, y: float) -> float:
     """Return distance from the shot location to the centre of the goal."""
-    return math.hypot(STATSBOMB_PITCH_LENGTH - float(x), GOAL_CENTER_Y - float(y))
+    safe_x = _safe_coordinate(x, 0.0, minimum=0.0, maximum=STATSBOMB_PITCH_LENGTH)
+    safe_y = _safe_coordinate(y, GOAL_CENTER_Y, minimum=0.0, maximum=STATSBOMB_PITCH_WIDTH)
+    return math.hypot(STATSBOMB_PITCH_LENGTH - safe_x, GOAL_CENTER_Y - safe_y)
 
 
 def calculate_shot_angle(x: float, y: float) -> float:
     """Return the visible goal angle in radians from a StatsBomb shot location."""
-    dx = max(STATSBOMB_PITCH_LENGTH - float(x), 0.1)
-    dy = abs(GOAL_CENTER_Y - float(y))
+    safe_x = _safe_coordinate(x, 0.0, minimum=0.0, maximum=STATSBOMB_PITCH_LENGTH)
+    safe_y = _safe_coordinate(y, GOAL_CENTER_Y, minimum=0.0, maximum=STATSBOMB_PITCH_WIDTH)
+    dx = max(STATSBOMB_PITCH_LENGTH - safe_x, 0.1)
+    dy = abs(GOAL_CENTER_Y - safe_y)
     half_goal = GOAL_WIDTH / 2
     denominator = dx**2 + dy**2 - half_goal**2
 
@@ -132,14 +165,18 @@ def calculate_xg_from_shot(shot) -> float:
 
 def update_shot_metrics(shot, *, save: bool = True):
     """Populate xG, distance, angle, and big-chance flags for a Shot instance."""
+    shot.x = _safe_coordinate(getattr(shot, "x", 0.0), 0.0, minimum=0.0, maximum=STATSBOMB_PITCH_LENGTH)
+    shot.y = _safe_coordinate(getattr(shot, "y", GOAL_CENTER_Y), GOAL_CENTER_Y, minimum=0.0, maximum=STATSBOMB_PITCH_WIDTH)
     shot.shot_distance = round(calculate_shot_distance(shot.x, shot.y), 2)
     shot.shot_angle = round(calculate_shot_angle(shot.x, shot.y), 4)
     shot.xg = calculate_xg_from_shot(shot)
-    shot.is_big_chance = shot.xg >= 0.3
+    shot.is_big_chance = shot.xg >= BIG_CHANCE_XG_THRESHOLD
 
     if save:
         shot.save(
             update_fields=[
+                "x",
+                "y",
                 "xg",
                 "shot_distance",
                 "shot_angle",
@@ -161,25 +198,33 @@ def recalculate_shots_xg(shots: Iterable, *, save: bool = True) -> int:
 
 
 def calculate_match_xg(match):
-    """Return per-team xG totals for a Match instance."""
-    return {
-        row["team_id"]: row["xg"] or 0.0
-        for row in match.shots.values("team_id").annotate(xg=Sum("xg"))
-    }
+    """Return per-team xG totals for a Match instance.
+
+    Includes both match teams even when they have no shots.
+    """
+    totals = {match.home_team_id: 0.0, match.away_team_id: 0.0}
+    rows = match.shots.values("team_id").annotate(total_xg=Sum("xg"))
+    for row in rows:
+        totals[row["team_id"]] = round(float(row["total_xg"] or 0.0), 4)
+    return totals
 
 
 def features_from_statsbomb_event(raw_event) -> ShotFeatures:
-    """Build ShotFeatures from a StatsBomb event payload."""
+    """Build ShotFeatures from a StatsBomb event payload.
+
+    Only fields explicitly present in the payload are mapped; unknown assist
+    context is left empty rather than guessed.
+    """
     location = raw_event.get("location") or [0, GOAL_CENTER_Y]
     shot = raw_event.get("shot") or {}
 
     return ShotFeatures(
-        x=_safe_float(_list_get(location, 0), 0.0),
-        y=_safe_float(_list_get(location, 1), GOAL_CENTER_Y),
+        x=_safe_coordinate(_list_get(location, 0), 0.0, minimum=0.0, maximum=STATSBOMB_PITCH_LENGTH),
+        y=_safe_coordinate(_list_get(location, 1), GOAL_CENTER_Y, minimum=0.0, maximum=STATSBOMB_PITCH_WIDTH),
         body_part=((shot.get("body_part") or {}).get("name") or ""),
         shot_type=((shot.get("type") or {}).get("name") or ""),
         play_pattern=((raw_event.get("play_pattern") or {}).get("name") or ""),
-        assist_type=((shot.get("key_pass_id") and "through_ball") or ""),
+        assist_type="",
         under_pressure=bool(raw_event.get("under_pressure", False)),
     )
 
